@@ -2,7 +2,7 @@ import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {resolve,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {analyzeAudit,exception} from './security-audit-core.mjs';
+import {analyzeAudit,summarizeAudits} from './security-audit-core.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const checks=[['sdk',root],['renderer',join(root,'renderer-react')]];
 const reports=[];
@@ -18,7 +18,7 @@ try {
   const lock=JSON.parse(readFileSync(join(cwd,'package-lock.json'),'utf8'));
   reports.push({name,...analyzeAudit(report,lock)});
  }
- const output={version:1,ok:reports.every(x=>x.ok),unresolvedAdvisory:exception.advisory,note:'Zod3 vulnerability is NOT resolved. See SECURITY.md.',reports};
+ const output=summarizeAudits(reports);
  const index=process.argv.indexOf('--out');
  if(index>=0){if(!process.argv[index+1])throw Error('--out requires path');const file=resolve(process.argv[index+1]);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,JSON.stringify(output,null,2)+'\n')}
  console.log(JSON.stringify(output,null,2));

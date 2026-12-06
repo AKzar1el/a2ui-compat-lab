@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {analyzeAudit,exception} from '../scripts/security-audit-core.mjs';
+import {analyzeAudit,exception,summarizeAudits} from '../scripts/security-audit-core.mjs';
 const lock={packages:{'node_modules/zod':{version:'3.25.76'}}};
 const known={severity:'high',via:[{url:'https://github.com/advisories/'+exception.advisory}]};
 const data=vulnerabilities=>({vulnerabilities});
@@ -44,4 +44,23 @@ test('renewal never accepts another advisory, deceptive URL, changed severity or
 test('clean audit is valid while malformed reports are rejected',()=>{
  assert.equal(analyzeAudit(data({}),{packages:{}},new Date('2026-11-07')).ok,true);
  assert.throws(()=>analyzeAudit({},lock),/Incomplete/);
+});
+test('a clean audit after expiry does not invent an unresolved Zod advisory',()=>{
+ const now=new Date('2026-12-15');
+ const clean=analyzeAudit(data({}),lock,now);
+ const report=summarizeAudits([{name:'sdk',...clean},{name:'renderer',...clean}]);
+ assert.equal(report.ok,true);assert.equal(report.unresolvedAdvisory,null);
+ assert.deepEqual(clean.acceptedException,[]);
+ assert.match(report.note,/not proof of a patched dependency/);
+});
+test('observed advisory remains disclosed even when expired; unrelated findings still fail closed',()=>{
+ const now=new Date('2026-12-15');
+ const clean=analyzeAudit(data({}),lock,now);
+ const expired=analyzeAudit(data({zod:known}),lock,now);
+ const mixed=summarizeAudits([{name:'sdk',...clean},{name:'renderer',...expired}]);
+ assert.equal(mixed.ok,false);assert.equal(mixed.unresolvedAdvisory,exception.advisory);
+ assert.deepEqual(expired.acceptedException,[]);
+ const unrelated=analyzeAudit(data({zod:{...known,via:[{url:'https://github.com/advisories/GHSA-other'}]}}),lock,now);
+ const other=summarizeAudits([{name:'sdk',...clean},{name:'renderer',...unrelated}]);
+ assert.equal(other.ok,false);assert.equal(other.unresolvedAdvisory,null);
 });
