@@ -16,15 +16,19 @@ const infrastructureCodes = new Set([
 
 export function classifyInstallResult(result) {
   const output = (result.stderr || '') + '\n' + (result.stdout || '');
-  const codes = [...output.matchAll(/^\s*npm\s+(?:error|ERR!)\s+code\s+([A-Z][A-Z0-9_-]*)\s*$/gmi)];
-  const npmErrorCode = codes.at(-1)?.[1]?.toUpperCase() ?? null;
+  const codes = new Set([...output.matchAll(/^\s*npm\s+(?:error|ERR!)\s+code\s+([A-Z][A-Z0-9_-]*)\s*$/gmi)]
+    .map(match => match[1].toUpperCase()));
+  const npmErrorCode = codes.size === 1 ? [...codes][0] : null;
   const runnerErrorCode = result.error?.code ?? null;
   if (runnerErrorCode === 'ETIMEDOUT') return {observed: 'infrastructure-error', failureKind: 'timeout', npmErrorCode};
   if (runnerErrorCode) return {observed: 'infrastructure-error', failureKind: 'runner-failure', npmErrorCode};
   if (result.signal) return {observed: 'infrastructure-error', failureKind: 'interrupted', npmErrorCode};
   if (result.status === 0) return {observed: 'resolves', failureKind: null, npmErrorCode};
   if (result.status === null) return {observed: 'infrastructure-error', failureKind: 'unknown-runner-state', npmErrorCode};
-  if (infrastructureCodes.has(npmErrorCode)) return {observed: 'infrastructure-error', failureKind: 'registry-or-network', npmErrorCode};
+  // stdout and stderr are captured separately: their concatenation is not a timeline.
+  if ([...codes].some(code => infrastructureCodes.has(code)))
+    return {observed: 'infrastructure-error', failureKind: 'registry-or-network', npmErrorCode};
+  if (codes.size > 1) return {observed: 'install-error', failureKind: 'ambiguous-npm-error', npmErrorCode};
   if (npmErrorCode === 'ERESOLVE' || (!npmErrorCode && /^\s*npm\s+(?:error|ERR!)\s+ERESOLVE(?:\s|$)/mi.test(output))) {
     return {observed: 'ERESOLVE', failureKind: 'dependency-conflict', npmErrorCode};
   }
@@ -36,7 +40,8 @@ function nextAction(kind) {
   if (kind === 'timeout' || kind === 'interrupted') return 'Retry the bounded probe when the runner is available; compatibility remains unverified.';
   if (kind === 'runner-failure' || kind === 'unknown-runner-state') return 'Check local npm invocation and runner health before retrying.';
   if (kind === 'dependency-conflict') return 'Review the pinned peer dependency constraints before changing the expected baseline.';
-  if (kind === 'other-npm-error') return 'Inspect the npm error output; do not classify this as a peer dependency conflict.';
+  if (kind === 'ambiguous-npm-error' || kind === 'other-npm-error')
+    return 'Inspect the npm error output; do not classify this as a peer dependency conflict.';
   return null;
 }
 
