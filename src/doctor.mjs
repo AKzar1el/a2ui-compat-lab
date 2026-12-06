@@ -27,9 +27,10 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
   const required = manifest.data.engines?.node ?? null;
   const supportedEngine = typeof required === 'string' ?
     /^>=(\d+)(?:\.(\d+)(?:\.(\d+))?)?$/.exec(required.trim()) : null;
-  const installedNode = /^(\d+)\.(\d+)\.(\d+)/.exec(nodeVersion);
+  // npm engine ranges exclude prereleases unless explicitly requested.
+  const installedNode = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(nodeVersion);
   const minimum = supportedEngine?.slice(1).map(part => Number(part ?? 0));
-  const actual = installedNode?.slice(1).map(Number);
+  const actual = installedNode?.[0] === nodeVersion ? installedNode.slice(1).map(Number) : null;
   const nodeOk = Boolean(minimum && actual &&
     (actual[0] > minimum[0] ||
       (actual[0] === minimum[0] &&

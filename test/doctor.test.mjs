@@ -70,6 +70,23 @@ test('doctor respects three-part Node engine minimums including patch floors', (
   }
 });
 
+test('doctor requires a stable, complete Node runtime version', () => {
+  for (const [nodeVersion, expected] of [
+    ['22.0.0', true],
+    ['22.0.0+custom.1', true],
+    ['22.0.0-rc.1', false],
+    ['23.0.0-nightly20261206', false],
+    ['22.22.2garbage', false],
+    ['022.22.2', false],
+    ['22.22.2+', false],
+    ['22.22.2\n', false],
+  ]) {
+    const report = fixture({nodeVersion});
+    assert.equal(report.node.ok, expected, nodeVersion);
+    assert.equal(report.ok, expected, nodeVersion);
+  }
+});
+
 test('doctor fails closed when the locally installed SDK is absent', () => {
   const report = fixture({absentInstall: true});
   assert.equal(report.ok, false);
