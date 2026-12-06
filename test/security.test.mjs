@@ -12,9 +12,34 @@ test('unapproved new direct advisory and inherited advisory fail closed',()=>{
  const r=analyzeAudit(data({zod:known,vite:{severity:'high',via:[{url:'GHSA-new'}]}}),lock,new Date('2026-11-07'));
  assert.equal(r.ok,false);assert.equal(r.unapproved[0].name,'vite');
 });
-test('expired exception and unexpected Zod version cannot pass',()=>{
- assert.equal(analyzeAudit(data({zod:known}),lock,new Date('2026-12-08')).ok,false);
+test('renewed exception is valid until but never at or after the exact UTC cutoff',()=>{
+ assert.equal(exception.expires,'2026-12-14T00:00:00Z');
+ const inherited=data({zod:known,'@a2ui/web_core':{severity:'high',via:['zod']}});
+ assert.equal(analyzeAudit(inherited,lock,new Date('2026-12-08')).ok,true);
+ assert.equal(analyzeAudit(inherited,lock,new Date('2026-12-13T23:59:59.999Z')).ok,true);
+ for(const now of [new Date(exception.expires),new Date('2026-12-15'),new Date(NaN)]){
+  const result=analyzeAudit(inherited,lock,now);
+  assert.equal(result.ok,false);assert.equal(result.unapproved.length,2);
+  assert.deepEqual(result.acceptedException,[]);
+ }
+});
+test('unexpected Zod versions or multiple installations cannot pass',()=>{
  assert.equal(analyzeAudit(data({zod:known}),{packages:{'node_modules/zod':{version:'3.25.75'}}},new Date('2026-11-07')).ok,false);
+ const duplicate={packages:{...lock.packages,'node_modules/sdk/node_modules/zod':{version:'3.25.76'}}};
+ assert.equal(analyzeAudit(data({zod:known}),duplicate,new Date('2026-12-08')).ok,false);
+});
+test('renewal never accepts another advisory, deceptive URL, changed severity or mixed inherited finding',()=>{
+ const now=new Date('2026-12-08');
+ for(const zod of [
+  {...known,via:[{url:'https://github.com/advisories/GHSA-other'}]},
+  {...known,via:[{url:known.via[0].url+'-other'}]},
+  {...known,via:[{url:'https://example.invalid/'+exception.advisory}]},
+  {...known,via:[null]},
+  {...known,severity:'critical'},
+  {...known,via:[...known.via,{url:'https://github.com/advisories/GHSA-other'}]},
+ ]) assert.equal(analyzeAudit(data({zod}),lock,now).ok,false);
+ const result=analyzeAudit(data({zod:known,sdk:{severity:'high',via:['zod',{url:'https://github.com/advisories/GHSA-other'}]}}),lock,now);
+ assert.equal(result.ok,false);assert.deepEqual(result.unapproved.map(item=>item.name),['sdk']);
 });
 test('clean audit is valid while malformed reports are rejected',()=>{
  assert.equal(analyzeAudit(data({}),{packages:{}},new Date('2026-11-07')).ok,true);
