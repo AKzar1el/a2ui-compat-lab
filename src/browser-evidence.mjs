@@ -138,8 +138,23 @@ export function assertBrowserEvidenceUnused(outputDir) {
   try {
     lstatSync(outputDir); // lstat also detects a pre-existing symlink.
   } catch (error) {
-    if (error?.code === 'ENOENT') return;
-    throw new Error('Cannot inspect browser evidence output directory; path omitted');
+    if (error?.code !== 'ENOENT')
+      throw new Error('Cannot inspect browser evidence output directory; path omitted');
+    // Windows can report ENOENT when an ancestor is a regular file. Walk to
+    // the nearest existing parent before treating the output path as unused.
+    let ancestor = dirname(resolve(outputDir));
+    for (;;) {
+      try {
+        if (!lstatSync(ancestor).isDirectory())
+          throw new Error('Not a directory');
+        return;
+      } catch (parentError) {
+        const parent = dirname(ancestor);
+        if (parentError?.code !== 'ENOENT' || parent === ancestor)
+          throw new Error('Cannot inspect browser evidence output directory; path omitted');
+        ancestor = parent;
+      }
+    }
   }
   throw new Error('Browser evidence directory already exists; use --out-dir with a fresh name');
 }
