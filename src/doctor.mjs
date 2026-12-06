@@ -41,8 +41,19 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
   const lockRoot = lock.data?.packages?.[''];
   const lockIssues = [];
   if (lock.error) lockIssues.push(lock.error);
-  else if (!lockRoot || typeof lockRoot !== 'object') lockIssues.push('invalid-lock-root');
-  else if (lockRoot.version !== manifest.data.version) lockIssues.push('project-version-mismatch');
+  else {
+    // Both modern npm lockfile formats carry project identity at two levels.
+    if (![2, 3].includes(lock.data?.lockfileVersion)) lockIssues.push('unsupported-lockfile-version');
+    if (!lockRoot || typeof lockRoot !== 'object' || Array.isArray(lockRoot)) lockIssues.push('invalid-lock-root');
+    else {
+      if (typeof manifest.data.name !== 'string' || !manifest.data.name.trim() ||
+          lock.data.name !== manifest.data.name || lockRoot.name !== manifest.data.name)
+        lockIssues.push('project-name-mismatch');
+      if (typeof manifest.data.version !== 'string' || !manifest.data.version.trim() ||
+          lock.data.version !== manifest.data.version || lockRoot.version !== manifest.data.version)
+        lockIssues.push('project-version-mismatch');
+    }
+  }
 
   // An apparently consistent empty manifest is not an A2UI-ready installation.
   const requiredDeps = ['@a2ui/web_core', 'ajv'];

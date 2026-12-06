@@ -4,10 +4,12 @@ import {inspectInstallation} from '../src/doctor.mjs';
 
 function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', installed = '0.15.0', locked = '0.15.0',
   lockRootPin = '0.15.0', lockRootVersion = '0.1.0', malformedLock = false,
+  lockName = 'a2ui-compat-lab', lockRootName = 'a2ui-compat-lab', lockVersion = '0.1.0', lockfileVersion = 3,
   dependencyName = '@a2ui/web_core', installedName = dependencyName, absentInstall = false, omitDependencies = []} = {}) {
   const files = new Map([
     ['package.json', {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: nodeEngine}, dependencies: {[dependencyName]: '0.15.0'}}],
-    ['package-lock.json', {packages: {'': {version: lockRootVersion, dependencies: {[dependencyName]: lockRootPin}},
+    ['package-lock.json', {name: lockName, version: lockVersion, lockfileVersion,
+      packages: {'': {name: lockRootName, version: lockRootVersion, dependencies: {[dependencyName]: lockRootPin}},
       ['node_modules/' + dependencyName]: {version: locked}}}],
     ['node_modules/' + dependencyName + '/package.json', {name: installedName, version: installed}],
   ]);
@@ -127,4 +129,27 @@ test('doctor catches lockfile project-version drift independently of installed S
   const report = fixture({lockRootVersion: '0.0.1'});
   assert.equal(report.ok, false);
   assert.deepEqual(report.lockfile.issues, ['project-version-mismatch']);
+});
+
+test('doctor verifies both lockfile project identities and the supported lockfile format', () => {
+  for (const [options, issue] of [
+    [{lockName: 'foreign-project'}, 'project-name-mismatch'],
+    [{lockRootName: 'foreign-project'}, 'project-name-mismatch'],
+    [{lockName: null}, 'project-name-mismatch'],
+    [{lockRootName: null}, 'project-name-mismatch'],
+    [{lockVersion: '0.0.1'}, 'project-version-mismatch'],
+    [{lockVersion: null}, 'project-version-mismatch'],
+    [{lockfileVersion: 1}, 'unsupported-lockfile-version'],
+    [{lockfileVersion: 4}, 'unsupported-lockfile-version'],
+    [{lockfileVersion: '3'}, 'unsupported-lockfile-version'],
+    [{lockfileVersion: null}, 'unsupported-lockfile-version'],
+  ]) {
+    const report = fixture(options);
+    assert.equal(report.packages.every(item => item.ok), true, JSON.stringify(options));
+    assert.equal(report.ok, false, JSON.stringify(options));
+    assert.deepEqual(report.lockfile.issues, [issue]);
+  }
+  for (const lockfileVersion of [2, 3]) {
+    assert.equal(fixture({lockfileVersion}).ok, true);
+  }
 });
