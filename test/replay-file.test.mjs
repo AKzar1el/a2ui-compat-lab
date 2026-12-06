@@ -364,3 +364,31 @@ test('string stream diagnostic does not treat a split surrogate pair as UTF-8 ap
     incrementalValueBytes: 5, amplificationFactor: 1.8,
   });
 }));
+
+test('string stream diagnostic recognizes equivalent SDK data paths and root resets', () => inTemp(dir => {
+  const input = join(dir, 'capture.jsonl');
+  const update = (value, path) => ({version: 'v0.9', updateDataModel: {
+    surfaceId: 'replay', ...(path === undefined ? {} : {path}), value,
+  }});
+  const run = updates => {
+    const messages = [...structuredClone(fixture.slice(0, 3)), ...updates];
+    writeFileSync(input, messages.map(message => JSON.stringify(message)).join('\n') + '\n');
+    const response = invoke(['--input', input, '--summary', '--stream-efficiency']);
+    assert.equal(response.status, 0, response.stderr);
+    return JSON.parse(response.stdout).streamEfficiency;
+  };
+  for (const rootPath of [undefined, '', '/', '///']) {
+    assert.deepEqual(run([
+      update('Alpha', '/title'),
+      update({title: 'Reset'}, rootPath),
+      update('Alpha!', '/title'),
+    ]), {
+      growingRuns: 0, growingUpdates: 0, replacementValueBytes: 0,
+      incrementalValueBytes: 0, amplificationFactor: null,
+    }, `root replacement at ${JSON.stringify(rootPath)} must interrupt growth`);
+  }
+  assert.deepEqual(run([update('Alpha', '/title'), update('Alpha!', '//title/')]), {
+    growingRuns: 1, growingUpdates: 1, replacementValueBytes: 11,
+    incrementalValueBytes: 6, amplificationFactor: 1.83,
+  });
+}));

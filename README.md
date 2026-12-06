@@ -331,6 +331,8 @@ node src/replay-file.mjs --input private.jsonl --summary --stream-efficiency --o
 ```
 
 `streamEfficiency` reports strictly prefix-growing string runs at a stable surface/path.
+Omitted, empty and slash-only paths replace the model root; equivalent slash-separated
+paths share a run, and root replacements interrupt earlier descendant runs.
 `replacementValueBytes` counts UTF-8 bytes of the full values and `incrementalValueBytes`
 counts the starting values plus only their growth suffixes. The ratio excludes
 JSON envelopes, escapes, framing, compression and actual network transfer.
