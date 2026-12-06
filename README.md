@@ -334,6 +334,8 @@ node src/replay-file.mjs --input private.jsonl --summary --stream-efficiency --o
 `replacementValueBytes` counts UTF-8 bytes of the full values and `incrementalValueBytes`
 counts the starting values plus only their growth suffixes. The ratio excludes
 JSON envelopes, escapes, framing, compression and actual network transfer.
+Strings containing unpaired UTF-16 surrogates interrupt a run rather than
+being counted as UTF-8 append growth.
 It is not a real network-savings measurement or SDK append capability.
 The option requires `--summary`; it emits no model strings, paths or IDs, although
 aggregate counts and event patterns may still be sensitive.
