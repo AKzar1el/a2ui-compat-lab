@@ -63,7 +63,10 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
     const installedFile = safeName ? loadJson(join(root, 'node_modules', ...name.split('/'), 'package.json')) : null;
     const installed = installedFile?.data?.version ?? null;
     if (installedFile?.error) issues.push('install-' + installedFile.error);
-    else if (installed !== expected) issues.push('install-version-mismatch');
+    else {
+      if (installed !== expected) issues.push('install-version-mismatch');
+      if (installedFile && installedFile.data?.name !== name) issues.push('install-name-mismatch');
+    }
     return {name, expected, locked, installed, ok: issues.length === 0, issues};
   });
 

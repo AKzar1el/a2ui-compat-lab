@@ -4,12 +4,12 @@ import {inspectInstallation} from '../src/doctor.mjs';
 
 function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', installed = '0.15.0', locked = '0.15.0',
   lockRootPin = '0.15.0', lockRootVersion = '0.1.0', malformedLock = false,
-  dependencyName = '@a2ui/web_core', absentInstall = false, omitDependencies = []} = {}) {
+  dependencyName = '@a2ui/web_core', installedName = dependencyName, absentInstall = false, omitDependencies = []} = {}) {
   const files = new Map([
     ['package.json', {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: nodeEngine}, dependencies: {[dependencyName]: '0.15.0'}}],
     ['package-lock.json', {packages: {'': {version: lockRootVersion, dependencies: {[dependencyName]: lockRootPin}},
       ['node_modules/' + dependencyName]: {version: locked}}}],
-    ['node_modules/' + dependencyName + '/package.json', {name: dependencyName, version: installed}],
+    ['node_modules/' + dependencyName + '/package.json', {name: installedName, version: installed}],
   ]);
   // Keep the normal fixture a complete, internally consistent A2UI Lab install.
   files.get('package.json').dependencies.ajv = '8.20.0';
@@ -74,6 +74,15 @@ test('doctor fails closed when the locally installed SDK is absent', () => {
   const report = fixture({absentInstall: true});
   assert.equal(report.ok, false);
   assert.deepEqual(report.packages[0].issues, ['install-missing']);
+});
+
+test('doctor rejects an installed package with a matching version but wrong or missing identity', () => {
+  for (const installedName of ['unrelated-sdk', null, '']) {
+    const report = fixture({installedName});
+    assert.equal(report.ok, false);
+    assert.equal(report.packages[0].installed, '0.15.0');
+    assert.deepEqual(report.packages[0].issues, ['install-name-mismatch']);
+  }
 });
 
 test('doctor detects a mismatched lockfile and an installed-package version', () => {
