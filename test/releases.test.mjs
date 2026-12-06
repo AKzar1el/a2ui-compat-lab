@@ -1,6 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {classifyInstallResult, getReleaseCases} from '../src/releases.mjs';
+import {classifyInstallResult, getReleaseCases, releaseProbeArgs} from '../src/releases.mjs';
+
+test('release probe explicitly overrides npm settings that weaken strict resolution', () => {
+  const args = releaseProbeArgs();
+  for (const required of ['--strict-peer-deps', '--legacy-peer-deps=false', '--force=false',
+    '--dry-run=false', '--package-lock=true', '--package-lock-only', '--ignore-scripts']) {
+    assert.ok(args.includes(required), `missing explicit npm setting: ${required}`);
+  }
+});
 
 test('published release probes are fixed, isolated and semver-pinned', () => {
   const rows = getReleaseCases();
