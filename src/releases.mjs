@@ -20,16 +20,22 @@ export function classifyInstallResult(result) {
     .map(match => match[1].toUpperCase()));
   const npmErrorCode = codes.size === 1 ? [...codes][0] : null;
   const runnerErrorCode = result.error?.code ?? null;
+  const legacyConflictHeading = /^\s*npm\s+(?:error|ERR!)\s+ERESOLVE(?:\s|$)/mi.test(output);
   if (runnerErrorCode === 'ETIMEDOUT') return {observed: 'infrastructure-error', failureKind: 'timeout', npmErrorCode};
-  if (runnerErrorCode) return {observed: 'infrastructure-error', failureKind: 'runner-failure', npmErrorCode};
+  if (result.error != null) return {observed: 'infrastructure-error', failureKind: 'runner-failure', npmErrorCode};
   if (result.signal) return {observed: 'infrastructure-error', failureKind: 'interrupted', npmErrorCode};
-  if (result.status === 0) return {observed: 'resolves', failureKind: null, npmErrorCode};
-  if (result.status === null) return {observed: 'infrastructure-error', failureKind: 'unknown-runner-state', npmErrorCode};
+  if (!Number.isSafeInteger(result.status) || result.status < 0)
+    return {observed: 'infrastructure-error', failureKind: 'unknown-runner-state', npmErrorCode};
+  if (result.status === 0) {
+    if (codes.size || legacyConflictHeading)
+      return {observed: 'infrastructure-error', failureKind: 'contradictory-runner-state', npmErrorCode};
+    return {observed: 'resolves', failureKind: null, npmErrorCode};
+  }
   // stdout and stderr are captured separately: their concatenation is not a timeline.
   if ([...codes].some(code => infrastructureCodes.has(code)))
     return {observed: 'infrastructure-error', failureKind: 'registry-or-network', npmErrorCode};
   if (codes.size > 1) return {observed: 'install-error', failureKind: 'ambiguous-npm-error', npmErrorCode};
-  if (npmErrorCode === 'ERESOLVE' || (!npmErrorCode && /^\s*npm\s+(?:error|ERR!)\s+ERESOLVE(?:\s|$)/mi.test(output))) {
+  if (npmErrorCode === 'ERESOLVE' || (!npmErrorCode && legacyConflictHeading)) {
     return {observed: 'ERESOLVE', failureKind: 'dependency-conflict', npmErrorCode};
   }
   return {observed: 'install-error', failureKind: 'other-npm-error', npmErrorCode};
@@ -38,7 +44,8 @@ export function classifyInstallResult(result) {
 function nextAction(kind) {
   if (kind === 'registry-or-network') return 'Check npm registry access and retry; this does not prove a dependency conflict.';
   if (kind === 'timeout' || kind === 'interrupted') return 'Retry the bounded probe when the runner is available; compatibility remains unverified.';
-  if (kind === 'runner-failure' || kind === 'unknown-runner-state') return 'Check local npm invocation and runner health before retrying.';
+  if (kind === 'runner-failure' || kind === 'unknown-runner-state' || kind === 'contradictory-runner-state')
+    return 'Check local npm invocation and runner health before retrying.';
   if (kind === 'dependency-conflict') return 'Review the pinned peer dependency constraints before changing the expected baseline.';
   if (kind === 'ambiguous-npm-error' || kind === 'other-npm-error')
     return 'Inspect the npm error output; do not classify this as a peer dependency conflict.';
