@@ -348,3 +348,19 @@ test('string stream diagnostic ignores non-prefix updates and invalidates ancest
     assert.match(invalid.stderr, /Usage:/);
   }
 }));
+
+test('string stream diagnostic does not treat a split surrogate pair as UTF-8 append growth', () => inTemp(dir => {
+  const messages = structuredClone(fixture.slice(0, 3));
+  // JSON can carry an escaped lone surrogate even when its transport is valid UTF-8.
+  const values = ['\ud83d', '\ud83d\ude00', '\ud83d\ude00x'];
+  for (const value of values)
+    messages.push({version: 'v0.9', updateDataModel: {surfaceId: 'replay', path: '/title', value}});
+  const input = join(dir, 'capture.jsonl');
+  writeFileSync(input, messages.map(message => JSON.stringify(message)).join('\n') + '\n');
+  const response = invoke(['--input', input, '--summary', '--stream-efficiency']);
+  assert.equal(response.status, 0, response.stderr);
+  assert.deepEqual(JSON.parse(response.stdout).streamEfficiency, {
+    growingRuns: 1, growingUpdates: 1, replacementValueBytes: 9,
+    incrementalValueBytes: 5, amplificationFactor: 1.8,
+  });
+}));

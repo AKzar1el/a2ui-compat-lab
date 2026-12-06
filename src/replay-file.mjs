@@ -52,7 +52,9 @@ function estimateStringReplaceBytes(messages) {
     for (const [other, run] of runs)
       if (other !== key && run.surfaceId === surfaceId && intersects(run.path, path))
         close(other);
-    if (typeof value !== 'string') {
+    // Escaped lone surrogates can arrive in valid JSON. Their UTF-8 replacement
+    // bytes are not a stable prefix when a later update completes the pair.
+    if (typeof value !== 'string' || !value.isWellFormed()) {
       close(key);
       continue;
     }
