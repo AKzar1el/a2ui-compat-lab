@@ -181,6 +181,8 @@ Every package in the release matrix must use a canonical stable `major.minor.pat
 
 The release report records `observed`, `matchesExpectation`, `npmErrorCode`, `failureKind`, `nextAction` and a bounded diagnostic excerpt for each pinned pair. Possible outcomes are `resolves`, `ERESOLVE`, `infrastructure-error` (registry/network or runner failure) and `install-error` (other npm failure). **Only an actual npm dependency-conflict error can satisfy an expected `ERESOLVE` baseline**; an unreachable registry or timeout always causes drift in `--strict` mode. Conflicting authoritative npm error codes cannot confirm a dependency conflict: registry/network evidence takes precedence, other conflicts report `ambiguous-npm-error`, and `npmErrorCode` is null when multiple distinct codes appear. An upstream fix that makes 0.15 resolve also causes reviewable baseline drift. The offline unit tests exercise these classifications without contacting npm.
 
+An exit status of zero is not sufficient when the same probe emits an authoritative npm error code or legacy dependency-conflict error heading. Such contradictory results report `contradictory-runner-state`; missing or invalid exit statuses and spawn errors likewise leave compatibility unverified. Ordinary npm warnings do not invalidate a successful install.
+
 ### Review SDK upgrades without overwriting evidence
 
 Save a scan report **before** upgrading the pinned dependency, then scan again after the update. The scan records the **installed** `@a2ui/web_core` version rather than the expected baseline version. A version mismatch fails `scan --strict` even if all discrepancy IDs remain unchanged.

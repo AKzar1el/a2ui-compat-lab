@@ -94,6 +94,23 @@ test('runner timeouts and process failures override stale npm output', () => {
   assert.equal(classifyInstallResult({status: null}).failureKind, 'unknown-runner-state');
 });
 
+test('invalid or contradictory runner results cannot establish release compatibility', () => {
+  for (const status of [undefined, null, NaN, -1, 1.5, '1']) {
+    assert.deepEqual(classifyInstallResult({status, stderr: 'npm error code ERESOLVE'}),
+      {observed: 'infrastructure-error', failureKind: 'unknown-runner-state', npmErrorCode: 'ERESOLVE'});
+  }
+  assert.deepEqual(classifyInstallResult({status: 0, error: new Error('spawn failed')}),
+    {observed: 'infrastructure-error', failureKind: 'runner-failure', npmErrorCode: null});
+  for (const code of ['ERESOLVE', 'ENOTFOUND', 'ETARGET']) {
+    assert.deepEqual(classifyInstallResult({status: 0, stderr: `npm error code ${code}`}),
+      {observed: 'infrastructure-error', failureKind: 'contradictory-runner-state', npmErrorCode: code});
+  }
+  assert.deepEqual(classifyInstallResult({status: 0, stderr: 'npm ERR! ERESOLVE unable to resolve dependency tree'}),
+    {observed: 'infrastructure-error', failureKind: 'contradictory-runner-state', npmErrorCode: null});
+  assert.deepEqual(classifyInstallResult({status: 0, stderr: 'npm warn ERESOLVE overriding peer dependency'}),
+    {observed: 'resolves', failureKind: null, npmErrorCode: null});
+});
+
 test('successful and other-failure probes have stable machine-readable outcomes', () => {
   assert.deepEqual(classifyInstallResult({status: 0, stdout: 'added 0 packages'}),
     {observed: 'resolves', failureKind: null, npmErrorCode: null});
