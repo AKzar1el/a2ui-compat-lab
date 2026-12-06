@@ -58,6 +58,20 @@ test('network errors never masquerade as an expected ERESOLVE baseline', () => {
   assert.equal(offline.observed, 'infrastructure-error');
 });
 
+test('conflicting authoritative npm codes cannot confirm a dependency conflict', () => {
+  const conflict = 'npm error code ERESOLVE';
+  const network = 'npm ERR! code ECONNRESET';
+  for (const [stderr, stdout] of [[network, conflict], [conflict, network],
+    [network + '\n' + conflict, ''], [conflict + '\n' + network, '']]) {
+    assert.deepEqual(classifyInstallResult({status: 1, stderr, stdout}),
+      {observed: 'infrastructure-error', failureKind: 'registry-or-network', npmErrorCode: null});
+  }
+  assert.deepEqual(classifyInstallResult({status: 1, stderr: 'npm error code ETARGET', stdout: conflict}),
+    {observed: 'install-error', failureKind: 'ambiguous-npm-error', npmErrorCode: null});
+  assert.deepEqual(classifyInstallResult({status: 1, stderr: conflict, stdout: 'npm ERR! code ERESOLVE'}),
+    {observed: 'ERESOLVE', failureKind: 'dependency-conflict', npmErrorCode: 'ERESOLVE'});
+});
+
 test('runner timeouts and process failures override stale npm output', () => {
   const timedOut = classifyInstallResult({status: null, signal: 'SIGTERM', error: {code: 'ETIMEDOUT'}, stderr: 'npm error code ERESOLVE'});
   assert.deepEqual(timedOut, {observed: 'infrastructure-error', failureKind: 'timeout', npmErrorCode: 'ERESOLVE'});
