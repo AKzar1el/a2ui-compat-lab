@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test --test-concurrency=2 test/*.test.mjs",
     "scan": "node src/cli.mjs scan",
     "scan:check": "node src/cli.mjs scan --strict",
     "doctor": "node src/cli.mjs doctor --strict",
