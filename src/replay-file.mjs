@@ -46,8 +46,11 @@ function estimateStringReplaceBytes(messages) {
     }
     const update = message?.updateDataModel;
     if (!update || typeof update.surfaceId !== 'string' ||
-        typeof update.path !== 'string') continue;
-    const {surfaceId, path, value} = update;
+        (update.path !== undefined && typeof update.path !== 'string')) continue;
+    const {surfaceId, value} = update;
+    // The published v0.9 SDK defaults an omitted path to root and ignores empty
+    // slash-separated segments. Match its path identity before tracking growth.
+    const path = '/' + (update.path ?? '').split('/').filter(Boolean).join('/');
     const key = JSON.stringify([surfaceId, path]);
     for (const [other, run] of runs)
       if (other !== key && run.surfaceId === surfaceId && intersects(run.path, path))
