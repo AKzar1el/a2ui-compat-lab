@@ -95,6 +95,14 @@ test('browser evidence filesystem failures redact private paths and never overwr
     expectRedacted(() => assertBrowserEvidenceUnused(blocked), /Cannot inspect/);
     expectRedacted(() => publishBrowserEvidence(blocked, screenshot, report),
       /Cannot inspect/);
+    const deeperBlocked = join(blockedParent, 'missing', 'run');
+    expectRedacted(() => assertBrowserEvidenceUnused(deeperBlocked), /Cannot inspect/);
+    expectRedacted(() => publishBrowserEvidence(deeperBlocked, screenshot, report), /Cannot inspect/);
+    const nestedNew = join(root, 'missing-parent', 'nested', 'run');
+    assertBrowserEvidenceUnused(nestedNew);
+    assert.equal(existsSync(nestedNew), false);
+    const nested = publishBrowserEvidence(nestedNew, screenshot, report);
+    assert.equal(existsSync(nested.tracePath), true);
     assert.equal(readFileSync(blockedParent, 'utf8'), 'retain');
   } finally {
     rmSync(root, {recursive: true, force: true});

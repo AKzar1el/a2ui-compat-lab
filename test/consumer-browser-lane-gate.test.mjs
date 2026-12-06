@@ -26,13 +26,18 @@ function invoke({manifest = pinned, protocol = 'v0.9', lockfile, extra = []} = {
     writeFileSync(manifestPath, typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
     if (lockfile !== undefined)
       writeFileSync(lockfilePath, typeof lockfile === 'string' ? lockfile : JSON.stringify(lockfile));
-    return spawnSync(process.execPath, [cli,
+    const run = spawnSync(process.execPath, [cli,
       '--before-capture', join(dir, 'PRIVATE-BEFORE-SECRET.jsonl'),
       '--after-capture', join(dir, 'PRIVATE-AFTER-SECRET.jsonl'),
       '--require-no-observed-failures', '--compare-rendered-text', '--strict',
       '--consumer-manifest', manifestPath, '--consumer-protocol', protocol,
       ...(lockfile === undefined ? [] : ['--consumer-lockfile', lockfilePath]), ...extra],
-    {encoding: 'utf8', timeout: 5000, maxBuffer: 20000});
+    // Windows process and browser-module startup can exceed five seconds
+    // under the full parallel suite; retain a bounded test-only timeout.
+    {encoding: 'utf8', timeout: process.platform === 'win32' ? 20000 : 5000, maxBuffer: 20000});
+    assert.ok(!run.error, `Consumer CLI child failed: ${run.error?.code ?? 'unknown'}`);
+    assert.equal(run.signal, null, 'Consumer CLI child terminated by signal');
+    return run;
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
