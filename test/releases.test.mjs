@@ -42,6 +42,20 @@ test('release matrix rejects duplicate or malformed cases before npm is invoked'
   assert.throws(() => getReleaseCases(manifest([{...first, expected: 'unknown'}])), /release.matrix/i);
 });
 
+test('release matrix requires canonical stable npm version pins for every package', () => {
+  const first = getReleaseCases()[0];
+  const manifest = version => ({schemaVersion: 1, cases: [{...first,
+    packages: {...first.packages, react: version}}]});
+  for (const version of ['00.14.0', '0.014.0', '0.14.00', '0.14.0\n', ' 0.14.0',
+    '0.14.0-rc.1', '0.14.0+build', '9007199254740992.0.0']) {
+    assert.throws(() => getReleaseCases(manifest(version)), /pinned names and semver/i,
+      `invalid stable pin ${JSON.stringify(version)} must not reach npm`);
+  }
+  for (const version of ['0.0.0', '19.2.0', '100.200.300']) {
+    assert.equal(getReleaseCases(manifest(version))[0].packages.react, version);
+  }
+});
+
 test('a real npm dependency-conflict code is distinguished from advisory text', () => {
   assert.deepEqual(classifyInstallResult({status: 1, stderr: 'npm error code ERESOLVE\nnpm error ERESOLVE unable to resolve dependency tree'}),
     {observed: 'ERESOLVE', failureKind: 'dependency-conflict', npmErrorCode: 'ERESOLVE'});

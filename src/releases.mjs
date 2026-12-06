@@ -65,7 +65,8 @@ export function getReleaseCases(manifest = JSON.parse(readFileSync(path, 'utf8')
       throw new Error('Invalid release-matrix case: published A2UI SDK pair required');
     for (const [pkg, ver] of entries) {
       if (!/^[@a-zA-Z0-9/._-]+$/.test(pkg) || typeof ver !== 'string' ||
-          !/^\d+\.\d+\.\d+$/.test(ver))
+          !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(ver) ||
+          !ver.split('.').every(part => Number.isSafeInteger(Number(part))))
         throw new Error('Package probes require pinned names and semver');
     }
   }
