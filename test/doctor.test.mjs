@@ -2,12 +2,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectInstallation} from '../src/doctor.mjs';
 
-function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', installed = '0.15.0', locked = '0.15.0',
-  lockRootPin = '0.15.0', lockRootVersion = '0.1.0', malformedLock = false,
+function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', expected = '0.15.0', installed = expected, locked = expected,
+  lockRootPin = expected, lockRootVersion = '0.1.0', malformedLock = false,
   lockName = 'a2ui-compat-lab', lockRootName = 'a2ui-compat-lab', lockVersion = '0.1.0', lockfileVersion = 3,
   dependencyName = '@a2ui/web_core', installedName = dependencyName, absentInstall = false, omitDependencies = []} = {}) {
   const files = new Map([
-    ['package.json', {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: nodeEngine}, dependencies: {[dependencyName]: '0.15.0'}}],
+    ['package.json', {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: nodeEngine}, dependencies: {[dependencyName]: expected}}],
     ['package-lock.json', {name: lockName, version: lockVersion, lockfileVersion,
       packages: {'': {name: lockRootName, version: lockRootVersion, dependencies: {[dependencyName]: lockRootPin}},
       ['node_modules/' + dependencyName]: {version: locked}}}],
@@ -110,6 +110,23 @@ test('doctor detects a mismatched lockfile and an installed-package version', ()
   assert.deepEqual(report.packages[0].issues, [
     'lock-version-mismatch', 'lock-direct-pin-mismatch', 'install-version-mismatch',
   ]);
+});
+
+test('doctor requires canonical exact dependency pins even when all metadata agrees', () => {
+  for (const expected of [
+    '00.15.0', '0.015.0', '0.15.00', '0.15.0-..', '0.15.0-rc..1',
+    '0.15.0-rc.01', '0.15.0-01', '0.15.0-', '0.15.0+bad..metadata',
+    '0.15.0\n', '^0.15.0', 'latest',
+  ]) {
+    const report = fixture({expected});
+    assert.equal(report.ok, false, JSON.stringify(expected));
+    assert.deepEqual(report.packages[0].issues, ['not-exactly-pinned']);
+  }
+  for (const expected of [
+    '0.15.0', '0.15.0-rc.1', '0.15.0-01a', '0.15.0+build.01',
+  ]) {
+    assert.equal(fixture({expected}).ok, true, expected);
+  }
 });
 
 test('doctor rejects unsupported Node runtime and malformed lockfile', () => {

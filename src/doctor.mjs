@@ -14,6 +14,14 @@ function readJson(path) {
   }
 }
 
+function isExactPin(value) {
+  if (typeof value !== 'string') return false;
+  const match = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(value);
+  if (match?.[0] !== value) return false;
+  // Numeric prerelease identifiers cannot contain leading zeroes; build identifiers can.
+  return match[1]?.split('.').every(part => !/^0\d+$/.test(part)) ?? true;
+}
+
 // Local-only readiness signal: no registry calls, subprocesses or generated files.
 export function inspectInstallation({root = defaultRoot, nodeVersion = process.versions.node, loadJson = readJson} = {}) {
   const manifest = loadJson(join(root, 'package.json'));
@@ -66,7 +74,7 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
     const expected = dependencies[name];
     const issues = [];
     const safeName = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(name) && !name.split('/').includes('..');
-    const pinned = typeof expected === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(expected);
+    const pinned = isExactPin(expected);
     if (!safeName) issues.push('invalid-package-name');
     if (!pinned) issues.push('not-exactly-pinned');
     const locked = safeName ? lock.data?.packages?.['node_modules/' + name]?.version ?? null : null;
