@@ -5,7 +5,8 @@ import {classifyInstallResult, getReleaseCases, releaseProbeArgs} from '../src/r
 test('release probe explicitly overrides npm settings that weaken strict resolution', () => {
   const args = releaseProbeArgs();
   for (const required of ['--strict-peer-deps', '--legacy-peer-deps=false', '--force=false',
-    '--dry-run=false', '--package-lock=true', '--package-lock-only', '--ignore-scripts']) {
+    '--dry-run=false', '--package-lock=true', '--package-lock-only', '--ignore-scripts',
+    '--global=false', '--lockfile-version=3']) {
     assert.ok(args.includes(required), `missing explicit npm setting: ${required}`);
   }
 });
@@ -124,4 +125,40 @@ test('successful and other-failure probes have stable machine-readable outcomes'
     {observed: 'resolves', failureKind: null, npmErrorCode: null});
   assert.deepEqual(classifyInstallResult({status: 1, stderr: 'npm ERR! code ETARGET'}),
     {observed: 'install-error', failureKind: 'other-npm-error', npmErrorCode: 'ETARGET'});
+});
+
+test('a successful npm probe requires a fresh lockfile with the exact direct package pins', () => {
+  const {packages} = getReleaseCases()[0];
+  const name = 'a2ui-compat-lab-clean-install';
+  const lock = {name, version: '0.0.0', lockfileVersion: 3, packages: {
+    '': {name, version: '0.0.0', dependencies: {...packages}},
+    ...Object.fromEntries(Object.entries(packages).map(([pkg, version]) =>
+      [`node_modules/${pkg}`, {version}])),
+  }};
+  const classify = readLockfile => classifyInstallResult({status: 0}, {packages, readLockfile});
+  const invalid = {observed: 'infrastructure-error', failureKind: 'invalid-resolution-evidence', npmErrorCode: null};
+  assert.deepEqual(classify(() => { throw new Error('missing lockfile'); }), invalid);
+  assert.deepEqual(classify(() => '{'), invalid);
+  for (const mutate of [
+    copy => { copy.lockfileVersion = 1; },
+    copy => { copy.name = 'foreign-project'; },
+    copy => { copy.packages[''].version = '1.0.0'; },
+    copy => { copy.packages[''].dependencies.react = '^19.2.0'; },
+    copy => { copy.packages[''].dependencies.extra = '1.0.0'; },
+    copy => { delete copy.packages['node_modules/@a2ui/react']; },
+    copy => { copy.packages['node_modules/@a2ui/web_core'].version = '0.15.0'; },
+    copy => { copy.packages['node_modules/react'].link = true; },
+    copy => { copy.packages['node_modules/react'].name = 'other-package'; },
+  ]) {
+    const copy = structuredClone(lock);
+    mutate(copy);
+    assert.deepEqual(classify(() => JSON.stringify(copy)), invalid);
+  }
+  for (const lockfileVersion of [2, 3]) {
+    assert.deepEqual(classify(() => JSON.stringify({...lock, lockfileVersion})),
+      {observed: 'resolves', failureKind: null, npmErrorCode: null});
+  }
+  assert.equal(classifyInstallResult({status: 1, stderr: 'npm error code ERESOLVE'}, {
+    packages, readLockfile: () => { throw new Error('no lockfile expected'); },
+  }).observed, 'ERESOLVE');
 });
