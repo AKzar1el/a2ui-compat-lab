@@ -5,12 +5,13 @@ import {inspectInstallation} from '../src/doctor.mjs';
 function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', expected = '0.15.0', installed = expected, locked = expected,
   lockRootPin = expected, lockRootVersion = '0.1.0', malformedLock = false,
   lockName = 'a2ui-compat-lab', lockRootName = 'a2ui-compat-lab', lockVersion = '0.1.0', lockfileVersion = 3,
-  dependencyName = '@a2ui/web_core', installedName = dependencyName, absentInstall = false, omitDependencies = []} = {}) {
+  dependencyName = '@a2ui/web_core', installedName = dependencyName, absentInstall = false, omitDependencies = [],
+  lockEntryFields = {}} = {}) {
   const files = new Map([
     ['package.json', {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: nodeEngine}, dependencies: {[dependencyName]: expected}}],
     ['package-lock.json', {name: lockName, version: lockVersion, lockfileVersion,
       packages: {'': {name: lockRootName, version: lockRootVersion, dependencies: {[dependencyName]: lockRootPin}},
-      ['node_modules/' + dependencyName]: {version: locked}}}],
+      ['node_modules/' + dependencyName]: {version: locked, ...lockEntryFields}}}],
     ['node_modules/' + dependencyName + '/package.json', {name: installedName, version: installed}],
   ]);
   // Keep the normal fixture a complete, internally consistent A2UI Lab install.
@@ -110,6 +111,22 @@ test('doctor detects a mismatched lockfile and an installed-package version', ()
   assert.deepEqual(report.packages[0].issues, [
     'lock-version-mismatch', 'lock-direct-pin-mismatch', 'install-version-mismatch',
   ]);
+});
+
+test('doctor rejects linked or misidentified direct lockfile entries with matching versions', () => {
+  for (const [lockEntryFields, issue] of [
+    [{name: 'different-sdk'}, 'lock-name-mismatch'],
+    [{name: null}, 'lock-name-mismatch'],
+    [{link: true}, 'lock-link-not-allowed'],
+    [{link: 'false'}, 'lock-link-not-allowed'],
+  ]) {
+    const report = fixture({lockEntryFields});
+    assert.equal(report.ok, false, JSON.stringify(lockEntryFields));
+    assert.deepEqual(report.packages[0].issues, [issue]);
+  }
+  for (const lockEntryFields of [{}, {name: '@a2ui/web_core'}, {link: false}]) {
+    assert.equal(fixture({lockEntryFields}).ok, true);
+  }
 });
 
 test('doctor requires canonical exact dependency pins even when all metadata agrees', () => {

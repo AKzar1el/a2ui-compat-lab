@@ -77,8 +77,11 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
     const pinned = isExactPin(expected);
     if (!safeName) issues.push('invalid-package-name');
     if (!pinned) issues.push('not-exactly-pinned');
-    const locked = safeName ? lock.data?.packages?.['node_modules/' + name]?.version ?? null : null;
+    const lockEntry = safeName ? lock.data?.packages?.['node_modules/' + name] : null;
+    const locked = lockEntry?.version ?? null;
     if (locked !== expected) issues.push('lock-version-mismatch');
+    if (lockEntry?.name !== undefined && lockEntry.name !== name) issues.push('lock-name-mismatch');
+    if (lockEntry?.link !== undefined && lockEntry.link !== false) issues.push('lock-link-not-allowed');
     if (lockRoot?.dependencies?.[name] !== expected) issues.push('lock-direct-pin-mismatch');
     const installedFile = safeName ? loadJson(join(root, 'node_modules', ...name.split('/'), 'package.json')) : null;
     const installed = installedFile?.data?.version ?? null;
