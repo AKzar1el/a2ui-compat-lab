@@ -68,3 +68,21 @@ test('baseline rejects internally inconsistent evidence before comparing observa
   duplicate.rows[1].id = duplicate.rows[0].id;
   assert.throws(() => checkBaseline(duplicate), /duplicate fixture/);
 });
+
+test('baseline detects reference validator version and configuration drift', () => {
+  for (const reference of [
+    'Ajv 8.19.0 / JSON Schema Draft 2020-12, format assertions off',
+    'Ajv 8.20.0 / JSON Schema Draft 2020-12, format assertions on',
+  ]) {
+    const changed = structuredClone(report);
+    changed.implementations.reference = reference;
+    const result = checkBaseline(changed);
+    assert.equal(result.ok, false, reference);
+    assert.equal(result.expectedReferenceImplementation, report.implementations.reference);
+    assert.equal(result.observedReferenceImplementation, reference);
+    assert.deepEqual(result.newlyObserved, []);
+    assert.deepEqual(result.resolvedSinceBaseline, []);
+  }
+  assert.equal(check.expectedReferenceImplementation, report.implementations.reference);
+  assert.equal(check.observedReferenceImplementation, report.implementations.reference);
+});
