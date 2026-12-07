@@ -2,6 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectInstallation} from '../src/doctor.mjs';
 
+const validLockEvidence = {
+  resolved: 'https://registry.npmjs.org/example/-/example-1.0.0.tgz',
+  integrity: 'sha512-' + Buffer.alloc(64, 42).toString('base64'),
+};
+
 function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', expected = '0.15.0', installed = expected, locked = expected,
   lockRootPin = expected, lockRootVersion = '0.1.0', malformedLock = false,
   lockName = 'a2ui-compat-lab', lockRootName = 'a2ui-compat-lab', lockVersion = '0.1.0', lockfileVersion = 3,
@@ -11,13 +16,13 @@ function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', expected = '0.15
     ['package.json', {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: nodeEngine}, dependencies: {[dependencyName]: expected}}],
     ['package-lock.json', {name: lockName, version: lockVersion, lockfileVersion,
       packages: {'': {name: lockRootName, version: lockRootVersion, dependencies: {[dependencyName]: lockRootPin}},
-      ['node_modules/' + dependencyName]: {version: locked, ...lockEntryFields}}}],
+      ['node_modules/' + dependencyName]: {version: locked, ...validLockEvidence, ...lockEntryFields}}}],
     ['node_modules/' + dependencyName + '/package.json', {name: installedName, version: installed}],
   ]);
   // Keep the normal fixture a complete, internally consistent A2UI Lab install.
   files.get('package.json').dependencies.ajv = '8.20.0';
   files.get('package-lock.json').packages[''].dependencies.ajv = '8.20.0';
-  files.get('package-lock.json').packages['node_modules/ajv'] = {version: '8.20.0'};
+  files.get('package-lock.json').packages['node_modules/ajv'] = {version: '8.20.0', ...validLockEvidence};
   files.set('node_modules/ajv/package.json', {name: 'ajv', version: '8.20.0'});
   for (const missing of omitDependencies) {
     delete files.get('package.json').dependencies[missing];
@@ -128,6 +133,27 @@ test('doctor rejects linked or misidentified direct lockfile entries with matchi
   for (const lockEntryFields of [{}, {name: '@a2ui/web_core'}, {link: false}]) {
     assert.equal(fixture({lockEntryFields}).ok, true);
   }
+});
+
+test('doctor requires direct lockfile network resolution and integrity metadata', () => {
+  for (const [lockEntryFields, issue] of [
+    [{resolved: undefined}, 'lock-invalid-resolution'],
+    [{resolved: 'file:../local-sdk.tgz'}, 'lock-invalid-resolution'],
+    [{resolved: 'git+https://example.com/sdk.git'}, 'lock-invalid-resolution'],
+    [{resolved: 'https://user:password@example.com/sdk.tgz'}, 'lock-invalid-resolution'],
+    [{resolved: 'https://example.com/sdk.tgz#fragment'}, 'lock-invalid-resolution'],
+    [{integrity: undefined}, 'lock-invalid-integrity'],
+    [{integrity: 'sha512-invalid'}, 'lock-invalid-integrity'],
+    [{integrity: 'md5-' + Buffer.alloc(16).toString('base64')}, 'lock-invalid-integrity'],
+  ]) {
+    const report = fixture({lockEntryFields});
+    assert.equal(report.ok, false, JSON.stringify(lockEntryFields));
+    assert.deepEqual(report.packages[0].issues, [issue]);
+  }
+  assert.equal(fixture({lockEntryFields: {
+    resolved: 'https://mirror.example.com/sdk.tgz',
+    integrity: 'sha1-' + Buffer.alloc(20, 42).toString('base64'),
+  }}).ok, true);
 });
 
 test('doctor requires canonical exact dependency pins even when all metadata agrees', () => {
