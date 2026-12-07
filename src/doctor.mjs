@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs';
+import {readFileSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hasNetworkResolution, hasIntegrityMetadata} from './lock-evidence.mjs';
@@ -7,9 +7,13 @@ const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
 
 function readJson(path) {
   try {
+    // A directory or special file is not valid installation metadata.
+    if (!statSync(path).isFile()) return {data: null, error: 'invalid-path'};
     return {data: JSON.parse(readFileSync(path, 'utf8')), error: null};
   } catch (error) {
     if (error?.code === 'ENOENT') return {data: null, error: 'missing'};
+    if (error?.code === 'EISDIR' || error?.code === 'ENOTDIR')
+      return {data: null, error: 'invalid-path'};
     if (error instanceof SyntaxError) return {data: null, error: 'invalid-json'};
     throw error;
   }
