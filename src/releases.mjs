@@ -16,6 +16,18 @@ const infrastructureCodes = new Set([
   'E429', 'E500', 'E502', 'E503', 'E504',
 ]);
 
+function hasNetworkResolution(value) {
+  if (typeof value !== 'string' || !/^https?:\/\/[^/?#@]+(?:[/?]|$)/i.test(value) || /[\s\\\x00-\x1f\x7f]/.test(value))
+    return false;
+  try {
+    const url = new URL(value);
+    return Boolean(url.hostname) && !url.username && !url.password && !url.hash &&
+      (url.pathname !== '/' || Boolean(url.search));
+  } catch {
+    return false;
+  }
+}
+
 function hasExpectedResolution({packages, readLockfile}) {
   try {
     const lock = JSON.parse(readLockfile());
@@ -28,7 +40,7 @@ function hasExpectedResolution({packages, readLockfile}) {
       const entry = lock.packages[`node_modules/${pkg}`];
       return Object.hasOwn(root.dependencies, pkg) && root.dependencies[pkg] === version &&
         entry?.version === version && (entry.link === undefined || entry.link === false) &&
-        (entry.name === undefined || entry.name === pkg);
+        (entry.name === undefined || entry.name === pkg) && hasNetworkResolution(entry.resolved);
     });
   } catch {
     return false;
@@ -70,7 +82,7 @@ function nextAction(kind) {
   if (kind === 'runner-failure' || kind === 'unknown-runner-state' || kind === 'contradictory-runner-state')
     return 'Check local npm invocation and runner health before retrying.';
   if (kind === 'invalid-resolution-evidence')
-    return 'Check that npm produced a local lockfile containing every exact requested package pin before retrying.';
+    return 'Check that npm produced a local lockfile containing every exact requested package pin and network resolution before retrying.';
   if (kind === 'dependency-conflict') return 'Review the pinned peer dependency constraints before changing the expected baseline.';
   if (kind === 'ambiguous-npm-error' || kind === 'other-npm-error')
     return 'Inspect the npm error output; do not classify this as a peer dependency conflict.';
@@ -109,7 +121,7 @@ export function releaseProbeArgs() {
   // Ambient npm configuration must not weaken or skip the strict lockfile resolution.
   return ['install', '--package-lock-only', '--strict-peer-deps', '--ignore-scripts',
     '--legacy-peer-deps=false', '--force=false', '--dry-run=false', '--package-lock=true',
-    '--global=false', '--lockfile-version=3',
+    '--global=false', '--lockfile-version=3', '--omit-lockfile-registry-resolved=false',
     '--no-audit', '--no-fund', '--progress=false', '--fetch-retries=0'];
 }
 

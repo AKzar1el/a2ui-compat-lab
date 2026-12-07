@@ -185,7 +185,7 @@ The release report records `observed`, `matchesExpectation`, `npmErrorCode`, `fa
 
 An exit status of zero is not sufficient when the same probe emits an authoritative npm error code or legacy dependency-conflict error heading. Such contradictory results report `contradictory-runner-state`; missing or invalid exit statuses and spawn errors likewise leave compatibility unverified. Ordinary npm warnings do not invalidate a successful install.
 
-The probe also explicitly selects local installation and lockfile format 3. A zero exit must produce a readable lockfile with the generated project's identity and every exact direct package pin, with no linked or differently named substitutions. Missing, malformed or contradictory lockfile metadata reports `invalid-resolution-evidence` instead of `resolves`. This checks direct resolution metadata, not package-content integrity or the full transitive dependency graph.
+The probe also explicitly selects local installation, lockfile format 3 and retention of resolved package URLs. A zero exit must produce a readable lockfile with the generated project's identity and every exact direct package pin, with no linked or differently named substitutions. Each direct package must have a well-formed HTTP(S) resolution URL without embedded credentials or a fragment; local files, Git sources and absent URLs cannot prove published-release resolution. Registry mirrors remain supported. Missing, malformed or contradictory lockfile metadata reports `invalid-resolution-evidence` instead of `resolves`. This checks direct resolution metadata, not registry identity, package-content integrity or the full transitive dependency graph.
 
 ### Review SDK upgrades without overwriting evidence
 
