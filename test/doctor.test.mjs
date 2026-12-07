@@ -80,6 +80,25 @@ test('doctor respects three-part Node engine minimums including patch floors', (
   }
 });
 
+test('doctor rejects noncanonical or unsafe numeric Node engine versions', () => {
+  for (const [nodeEngine, nodeVersion] of [
+    ['>=022', '22.22.2'],
+    ['>=22.01', '22.22.2'],
+    ['>=22.0.01', '22.22.2'],
+    ['>=9007199254740992', '9007199254740992.0.0'],
+    ['>=22', '9007199254740992.0.0'],
+    ['>=22', '22.9007199254740992.0'],
+    ['>=22', '22.0.9007199254740992'],
+  ]) {
+    const report = fixture({nodeEngine, nodeVersion});
+    assert.equal(report.node.ok, false, `${nodeVersion} / ${nodeEngine}`);
+    assert.equal(report.ok, false);
+  }
+  for (const nodeEngine of ['>=22', '>=22.0', '>=22.0.0', ' >=22.12.0 ']) {
+    assert.equal(fixture({nodeEngine}).ok, true, nodeEngine);
+  }
+});
+
 test('doctor requires a stable, complete Node runtime version', () => {
   for (const [nodeVersion, expected] of [
     ['22.0.0', true],
