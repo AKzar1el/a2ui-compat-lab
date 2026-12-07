@@ -4,6 +4,8 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
 const path = new URL('../fixtures/release-pairs.json', import.meta.url);
+const probeName = 'a2ui-compat-lab-clean-install';
+const probeVersion = '0.0.0';
 
 // npm can mention ERESOLVE in advisory text even when the actual error is a
 // registry failure. Only its error-code line (or a legacy error heading) is
@@ -14,7 +16,26 @@ const infrastructureCodes = new Set([
   'E429', 'E500', 'E502', 'E503', 'E504',
 ]);
 
-export function classifyInstallResult(result) {
+function hasExpectedResolution({packages, readLockfile}) {
+  try {
+    const lock = JSON.parse(readLockfile());
+    const root = lock?.packages?.[''];
+    if (![2, 3].includes(lock?.lockfileVersion) || lock.name !== probeName ||
+        lock.version !== probeVersion || root?.name !== probeName || root.version !== probeVersion ||
+        !root.dependencies || Object.keys(root.dependencies).length !== Object.keys(packages).length)
+      return false;
+    return Object.entries(packages).every(([pkg, version]) => {
+      const entry = lock.packages[`node_modules/${pkg}`];
+      return Object.hasOwn(root.dependencies, pkg) && root.dependencies[pkg] === version &&
+        entry?.version === version && (entry.link === undefined || entry.link === false) &&
+        (entry.name === undefined || entry.name === pkg);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export function classifyInstallResult(result, resolutionEvidence) {
   const output = (result.stderr || '') + '\n' + (result.stdout || '');
   const codes = new Set([...output.matchAll(/^\s*npm\s+(?:error|ERR!)\s+code\s+([A-Z][A-Z0-9_-]*)\s*$/gmi)]
     .map(match => match[1].toUpperCase()));
@@ -29,6 +50,8 @@ export function classifyInstallResult(result) {
   if (result.status === 0) {
     if (codes.size || legacyConflictHeading)
       return {observed: 'infrastructure-error', failureKind: 'contradictory-runner-state', npmErrorCode};
+    if (resolutionEvidence !== undefined && !hasExpectedResolution(resolutionEvidence))
+      return {observed: 'infrastructure-error', failureKind: 'invalid-resolution-evidence', npmErrorCode};
     return {observed: 'resolves', failureKind: null, npmErrorCode};
   }
   // stdout and stderr are captured separately: their concatenation is not a timeline.
@@ -46,6 +69,8 @@ function nextAction(kind) {
   if (kind === 'timeout' || kind === 'interrupted') return 'Retry the bounded probe when the runner is available; compatibility remains unverified.';
   if (kind === 'runner-failure' || kind === 'unknown-runner-state' || kind === 'contradictory-runner-state')
     return 'Check local npm invocation and runner health before retrying.';
+  if (kind === 'invalid-resolution-evidence')
+    return 'Check that npm produced a local lockfile containing every exact requested package pin before retrying.';
   if (kind === 'dependency-conflict') return 'Review the pinned peer dependency constraints before changing the expected baseline.';
   if (kind === 'ambiguous-npm-error' || kind === 'other-npm-error')
     return 'Inspect the npm error output; do not classify this as a peer dependency conflict.';
@@ -84,6 +109,7 @@ export function releaseProbeArgs() {
   // Ambient npm configuration must not weaken or skip the strict lockfile resolution.
   return ['install', '--package-lock-only', '--strict-peer-deps', '--ignore-scripts',
     '--legacy-peer-deps=false', '--force=false', '--dry-run=false', '--package-lock=true',
+    '--global=false', '--lockfile-version=3',
     '--no-audit', '--no-fund', '--progress=false', '--fetch-retries=0'];
 }
 
@@ -91,8 +117,8 @@ export function probeRelease(item, options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'a2ui-compat-matrix-'));
   try {
     writeFileSync(join(root, 'package.json'), JSON.stringify({
-      name: 'a2ui-compat-lab-clean-install',
-      version: '0.0.0',
+      name: probeName,
+      version: probeVersion,
       private: true,
       dependencies: item.packages,
     }, null, 2) + '\n');
@@ -104,7 +130,10 @@ export function probeRelease(item, options = {}) {
       timeout: options.timeoutMs ?? 120000, maxBuffer: 2_000_000,
     });
     const combined = (result.stderr || '') + '\n' + (result.stdout || '');
-    const classification = classifyInstallResult(result);
+    const classification = classifyInstallResult(result, {
+      packages: item.packages,
+      readLockfile: () => readFileSync(join(root, 'package-lock.json'), 'utf8'),
+    });
     return {id: item.id, packages: item.packages, expected: item.expected, observed: classification.observed,
       matchesExpectation: classification.observed === item.expected, exitCode: result.status,
       signal: result.signal ?? null, errorCode: result.error?.code ?? null,
