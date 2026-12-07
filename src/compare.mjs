@@ -16,7 +16,8 @@ export function compareScans(before, after) {
   validateCategories(newRows, 'after');
   const ids = [...new Set([...oldRows.keys(), ...newRows.keys()])].sort();
   const resolved = [], newlyObserved = [], persistent = [], directionChanged = [];
-  const referenceChanged = [], decisionChanged = [], categoryChanged = [], addedFixtures = [], removedFixtures = [];
+  const referenceChanged = [], decisionChanged = [], categoryChanged = [], fixtureDefinitionChanged = [];
+  const addedFixtures = [], removedFixtures = [];
   let stableControls = 0;
 
   for (const id of ids) {
@@ -25,6 +26,7 @@ export function compareScans(before, after) {
     if (!previous) { addedFixtures.push(id); continue; }
     if (!current) { removedFixtures.push(id); continue; }
     if (previous.category !== current.category) categoryChanged.push(id);
+    if (previous.fixtureSha256 !== current.fixtureSha256) fixtureDefinitionChanged.push(id);
     if (previous.referenceValid !== current.referenceValid) referenceChanged.push(id);
     if (previous.webCoreValid !== current.webCoreValid) decisionChanged.push(id);
     if (previous.divergent && current.divergent) {
@@ -40,7 +42,8 @@ export function compareScans(before, after) {
   const referenceImplementationChanged = before.implementations.reference !== after.implementations.reference;
   const webCoreImplementationChanged = before.implementations.webCore !== after.implementations.webCore;
   const ok = !resolved.length && !newlyObserved.length && !directionChanged.length &&
-    !referenceChanged.length && !decisionChanged.length && !categoryChanged.length && !addedFixtures.length && !removedFixtures.length &&
+    !referenceChanged.length && !decisionChanged.length && !categoryChanged.length &&
+    !fixtureDefinitionChanged.length && !addedFixtures.length && !removedFixtures.length &&
     !referenceImplementationChanged && !webCoreImplementationChanged;
   return {
     reportVersion: 1,
@@ -58,6 +61,7 @@ export function compareScans(before, after) {
     webCoreImplementationChanged,
     decisionChanged,
     categoryChanged,
+    fixtureDefinitionChanged,
     addedFixtures,
     removedFixtures,
     ok,
@@ -79,6 +83,10 @@ export function validateScan(report, label) {
         typeof row.referenceValid !== 'boolean' || typeof row.webCoreValid !== 'boolean' ||
         typeof row.divergent !== 'boolean' || row.divergent !== (row.referenceValid !== row.webCoreValid))
       throw new Error(label + ' contains a malformed or duplicate fixture');
+    // Historical version-1 reports may omit fingerprints, but supplied ones must be canonical.
+    if (Object.hasOwn(row, 'fixtureSha256') && (typeof row.fixtureSha256 !== 'string' ||
+        row.fixtureSha256.length !== 64 || !/^[0-9a-f]{64}$/.test(row.fixtureSha256)))
+      throw new Error(label + ' contains an invalid fixture fingerprint');
     rows.set(row.id, row);
   }
   const observed = [...rows.values()].filter(row => row.divergent).map(row => row.id).sort();

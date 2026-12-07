@@ -41,6 +41,25 @@ test('reordering fixtures does not change divergence classification', () => {
   assert.equal(checkBaseline(reversed).ok, true);
 });
 
+test('baseline detects changed fixture inputs even when every decision and ID agrees', () => {
+  const cases = getCases();
+  const id = 'new_format_email';
+  const changedCase = cases.find(row => row[0] === id);
+  changedCase[2] = {email: 'another invalid email'};
+  const changed = evaluate(cases);
+  assert.deepEqual(changed.divergenceIds, report.divergenceIds);
+  assert.deepEqual(changed.rows.map(({referenceValid, webCoreValid}) => [referenceValid, webCoreValid]),
+    report.rows.map(({referenceValid, webCoreValid}) => [referenceValid, webCoreValid]));
+  assert.match(report.rows.find(row => row.id === id).fixtureSha256, /^[0-9a-f]{64}$/);
+  const result = checkBaseline(changed);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.fixtureDefinitionMismatches, [id]);
+  assert.deepEqual(check.fixtureDefinitionMismatches, []);
+  const missing = structuredClone(report);
+  delete missing.rows.find(row => row.id === id).fixtureSha256;
+  assert.deepEqual(checkBaseline(missing).fixtureDefinitionMismatches, [id]);
+});
+
 test('baseline detects replaced control fixtures even when counts and disagreements match', () => {
   const changed = structuredClone(report);
   const control = changed.rows.find(row => row.category === 'control' && !row.divergent);

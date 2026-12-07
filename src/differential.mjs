@@ -1,4 +1,5 @@
 import {readFileSync, existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
@@ -51,12 +52,18 @@ function categoryFor(baseline) {
     formatDependent.has(id) ? 'format-opt-in' : 'control';
 }
 
+function fixtureFingerprint(schema, value) {
+  // Hash the JSON inputs before validation; preserve property and array order.
+  return createHash('sha256').update(JSON.stringify([schema, value]), 'utf8').digest('hex');
+}
+
 export function evaluate(cases = getCases()) {
   // Explicitly disable format assertions: Draft 2020-12 treats this as an optional vocabulary.
   const ajv = new Ajv2020({strict: false, validateFormats: false, allErrors: true, removeAdditional: false, coerceTypes: false, useDefaults: false});
   const classify = categoryFor(getBaseline());
   const rows = [];
   for (const [id, schema, value] of cases) {
+    const fixtureSha256 = fixtureFingerprint(schema, value);
     const reference = ajv.compile(schema);
     const referenceValid = Boolean(reference(structuredClone(value)));
     // Exercise the real published A2UI public API, not a reimplementation of its converter.
@@ -71,6 +78,7 @@ export function evaluate(cases = getCases()) {
     const webCoreValid = fn.schema.safeParse(structuredClone(value)).success;
     rows.push({
       id,
+      fixtureSha256,
       referenceValid,
       webCoreValid,
       divergent: referenceValid !== webCoreValid,
@@ -91,12 +99,15 @@ export function evaluate(cases = getCases()) {
 
 export function checkBaseline(report, baseline = getBaseline()) {
   const rows = validateScan(report, 'Observed scan');
-  const expectedFixtures = new Set(getCases().map(([id]) => id));
-  const missingFixtures = [...expectedFixtures].filter(id => !rows.has(id)).sort();
+  const expectedFixtures = new Map(getCases().map(([id, schema, value]) =>
+    [id, fixtureFingerprint(schema, value)]));
+  const missingFixtures = [...expectedFixtures.keys()].filter(id => !rows.has(id)).sort();
   const unexpectedFixtures = [...rows.keys()].filter(id => !expectedFixtures.has(id)).sort();
   const classify = categoryFor(baseline);
-  const categoryMismatches = [...expectedFixtures].filter(id => rows.has(id) &&
+  const categoryMismatches = [...expectedFixtures.keys()].filter(id => rows.has(id) &&
     rows.get(id).category !== classify(id)).sort();
+  const fixtureDefinitionMismatches = [...expectedFixtures.keys()].filter(id => rows.has(id) &&
+    rows.get(id).fixtureSha256 !== expectedFixtures.get(id)).sort();
   const expected = [...baseline.knownUpstreamDisagreements, ...baseline.additionalDisagreements].sort();
   const actual = [...report.divergenceIds].sort();
   const observedWebCoreVersion = report.implementations?.webCore ?? null;
@@ -106,7 +117,8 @@ export function checkBaseline(report, baseline = getBaseline()) {
   const ok = report.fixtureCount === baseline.cases && JSON.stringify(actual) === JSON.stringify(expected) &&
     observedWebCoreVersion === baseline.webCoreVersion &&
     observedReferenceImplementation === expectedReferenceImplementation &&
-    missingFixtures.length === 0 && unexpectedFixtures.length === 0 && categoryMismatches.length === 0;
+    missingFixtures.length === 0 && unexpectedFixtures.length === 0 && categoryMismatches.length === 0 &&
+    fixtureDefinitionMismatches.length === 0;
   return {
     ok,
     expectedWebCoreVersion: baseline.webCoreVersion,
@@ -118,6 +130,7 @@ export function checkBaseline(report, baseline = getBaseline()) {
     missingFixtures,
     unexpectedFixtures,
     categoryMismatches,
+    fixtureDefinitionMismatches,
     expectedDiscrepancies: expected,
     observedDiscrepancies: actual,
     newlyObserved: actual.filter(id => !expected.includes(id)),
