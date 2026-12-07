@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {hasNetworkResolution, hasIntegrityMetadata} from './lock-evidence.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -88,6 +89,8 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
     if (locked !== expected) issues.push('lock-version-mismatch');
     if (lockEntry?.name !== undefined && lockEntry.name !== name) issues.push('lock-name-mismatch');
     if (lockEntry?.link !== undefined && lockEntry.link !== false) issues.push('lock-link-not-allowed');
+    if (lockEntry && !hasNetworkResolution(lockEntry.resolved)) issues.push('lock-invalid-resolution');
+    if (lockEntry && !hasIntegrityMetadata(lockEntry.integrity)) issues.push('lock-invalid-integrity');
     if (!validLockDependencies || !Object.hasOwn(lockDependencies, name) || lockDependencies[name] !== expected)
       issues.push('lock-direct-pin-mismatch');
     const installedFile = safeName ? loadJson(join(root, 'node_modules', ...name.split('/'), 'package.json')) : null;
