@@ -50,6 +50,36 @@ test('fixture additions/removals are reviewable rather than silently treated as 
   assert.equal(result.ok, false);
 });
 
+test('scan comparison detects category drift independently of validator decisions', () => {
+  const before = scan([['b', false, true], ['a', true, true], ['legacy', true, true]]);
+  before.rows[0].category = 'reported-upstream';
+  before.rows[1].category = 'control';
+  const after = structuredClone(before);
+  after.rows[0].category = 'additional';
+  delete after.rows[1].category;
+  after.rows.reverse();
+  const changed = compareScans(before, after);
+  assert.equal(changed.ok, false);
+  assert.deepEqual(changed.categoryChanged, ['a', 'b']);
+  assert.deepEqual(changed.directionChanged, []);
+  assert.deepEqual(changed.decisionChanged, []);
+  assert.deepEqual(compareScans(after, before).categoryChanged, ['a', 'b']);
+  const unchanged = compareScans(before, structuredClone(before));
+  assert.equal(unchanged.ok, true);
+  assert.deepEqual(unchanged.categoryChanged, []);
+});
+
+test('comparison rejects malformed supplied categories but accepts legacy reports without labels', () => {
+  const legacy = scan([['stable', true, true]]);
+  assert.equal(compareScans(legacy, structuredClone(legacy)).ok, true);
+  for (const category of ['unknown', '', null, 1, {}]) {
+    const invalid = structuredClone(legacy);
+    invalid.rows[0].category = category;
+    assert.throws(() => compareScans(invalid, legacy), /invalid fixture category/);
+    assert.throws(() => compareScans(legacy, invalid), /invalid fixture category/);
+  }
+});
+
 test('malformed, contradictory and duplicate reports fail closed', () => {
   const valid = scan([['one', false, true]]);
   assert.throws(() => compareScans({...valid, divergenceCount: 0}, valid), /inconsistent/);
@@ -156,6 +186,17 @@ test('comparison CLI is offline, deterministic, and strict on observed drift', (
     const drift = spawnSync(process.execPath, [cli, 'compare', '--before', prev, '--after', next, '--strict', '--json'], {encoding: 'utf8', timeout: 20000});
     assert.equal(drift.status, 1, drift.stderr);
     assert.deepEqual(JSON.parse(drift.stdout).resolved, ['a']);
+    const categoryOnly = structuredClone(before);
+    categoryOnly.rows[0].category = 'reported-upstream';
+    const categoryPath = join(root, 'category.json');
+    writeFileSync(categoryPath, JSON.stringify(categoryOnly));
+    const categoryArgs = [cli, 'compare', '--before', prev, '--after', categoryPath, '--strict'];
+    const categoryJson = spawnSync(process.execPath, [...categoryArgs, '--json'], {encoding: 'utf8', timeout: 20000});
+    assert.equal(categoryJson.status, 1, categoryJson.stderr);
+    assert.deepEqual(JSON.parse(categoryJson.stdout).categoryChanged, ['a']);
+    const categoryText = spawnSync(process.execPath, categoryArgs, {encoding: 'utf8', timeout: 20000});
+    assert.equal(categoryText.status, 1, categoryText.stderr);
+    assert.match(categoryText.stdout, /categoryChanged: a/);
     const bad = spawnSync(process.execPath, [cli, 'compare', '--before', prev, '--strict'], {encoding: 'utf8', timeout: 20000});
     assert.equal(bad.status, 2);
     assert.match(bad.stderr, /requires --before FILE and --after FILE/);

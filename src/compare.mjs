@@ -1,10 +1,22 @@
+const scanCategories = new Set(['reported-upstream', 'additional', 'format-opt-in', 'control']);
+
+function validateCategories(rows, label) {
+  for (const row of rows.values()) {
+    // Older version-1 reports may omit category; supplied labels must be valid.
+    if (Object.hasOwn(row, 'category') && !scanCategories.has(row.category))
+      throw new Error(label + ' contains an invalid fixture category');
+  }
+}
+
 /** Compare two observed scan reports without changing the pinned baseline. */
 export function compareScans(before, after) {
   const oldRows = validateScan(before, 'before');
   const newRows = validateScan(after, 'after');
+  validateCategories(oldRows, 'before');
+  validateCategories(newRows, 'after');
   const ids = [...new Set([...oldRows.keys(), ...newRows.keys()])].sort();
   const resolved = [], newlyObserved = [], persistent = [], directionChanged = [];
-  const referenceChanged = [], decisionChanged = [], addedFixtures = [], removedFixtures = [];
+  const referenceChanged = [], decisionChanged = [], categoryChanged = [], addedFixtures = [], removedFixtures = [];
   let stableControls = 0;
 
   for (const id of ids) {
@@ -12,6 +24,7 @@ export function compareScans(before, after) {
     const current = newRows.get(id);
     if (!previous) { addedFixtures.push(id); continue; }
     if (!current) { removedFixtures.push(id); continue; }
+    if (previous.category !== current.category) categoryChanged.push(id);
     if (previous.referenceValid !== current.referenceValid) referenceChanged.push(id);
     if (previous.webCoreValid !== current.webCoreValid) decisionChanged.push(id);
     if (previous.divergent && current.divergent) {
@@ -27,7 +40,7 @@ export function compareScans(before, after) {
   const referenceImplementationChanged = before.implementations.reference !== after.implementations.reference;
   const webCoreImplementationChanged = before.implementations.webCore !== after.implementations.webCore;
   const ok = !resolved.length && !newlyObserved.length && !directionChanged.length &&
-    !referenceChanged.length && !decisionChanged.length && !addedFixtures.length && !removedFixtures.length &&
+    !referenceChanged.length && !decisionChanged.length && !categoryChanged.length && !addedFixtures.length && !removedFixtures.length &&
     !referenceImplementationChanged && !webCoreImplementationChanged;
   return {
     reportVersion: 1,
@@ -44,6 +57,7 @@ export function compareScans(before, after) {
     referenceImplementationChanged,
     webCoreImplementationChanged,
     decisionChanged,
+    categoryChanged,
     addedFixtures,
     removedFixtures,
     ok,
