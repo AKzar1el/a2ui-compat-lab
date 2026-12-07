@@ -40,3 +40,31 @@ test('reordering fixtures does not change divergence classification', () => {
   assert.deepEqual(reversed.divergenceIds, report.divergenceIds);
   assert.equal(checkBaseline(reversed).ok, true);
 });
+
+test('baseline detects replaced control fixtures even when counts and disagreements match', () => {
+  const changed = structuredClone(report);
+  const control = changed.rows.find(row => row.category === 'control' && !row.divergent);
+  const missing = control.id;
+  control.id = 'unexpected_control';
+  assert.equal(changed.fixtureCount, report.fixtureCount);
+  assert.deepEqual(changed.divergenceIds, report.divergenceIds);
+  const result = checkBaseline(changed);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.missingFixtures, [missing]);
+  assert.deepEqual(result.unexpectedFixtures, ['unexpected_control']);
+  assert.deepEqual(result.newlyObserved, []);
+  assert.deepEqual(result.resolvedSinceBaseline, []);
+  assert.deepEqual(checkBaseline(report).missingFixtures, []);
+  assert.deepEqual(checkBaseline(report).unexpectedFixtures, []);
+});
+
+test('baseline rejects internally inconsistent evidence before comparing observations', () => {
+  const changed = structuredClone(report);
+  const discrepancy = changed.rows.find(row => row.divergent);
+  discrepancy.webCoreValid = discrepancy.referenceValid;
+  assert.throws(() => checkBaseline(changed), /malformed or duplicate fixture/);
+  assert.throws(() => checkBaseline({...report, divergenceCount: 0}), /inconsistent/);
+  const duplicate = structuredClone(report);
+  duplicate.rows[1].id = duplicate.rows[0].id;
+  assert.throws(() => checkBaseline(duplicate), /duplicate fixture/);
+});
