@@ -206,6 +206,8 @@ The Lab's `doctor` also rejects direct lockfile entries with a conflicting expli
 
 The offline doctor also uses the release probe's direct package resolution checks: a missing or invalid HTTP(S) resolution URL fails with `lock-invalid-resolution`, and missing or malformed SHA integrity metadata fails with `lock-invalid-integrity`. Registry mirrors and legacy SHA-1 metadata are supported. This does not fetch packages, establish registry identity or verify installed bytes.
 
+Dependency names containing path aliases (such as `.`), trailing-dot segments, Windows reserved device names or trailing control characters fail with `invalid-package-name` before that package's installed metadata is read. This is a portable lexical path check, not filesystem link or package-content verification.
+
 For an **npm v2/v3 monorepo lockfile**, the separate offline consumer version preflight can check a named workspace instead of comparing that workspace's SDK declarations with the monorepo root. Both the manifest and the exact lockfile workspace link must match. Recorded SDK resolutions follow Node's nearest-first lookup through workspace-local, ancestor and root `node_modules` entries:
 
 ```bash

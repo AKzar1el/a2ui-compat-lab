@@ -23,6 +23,13 @@ function isExactPin(value) {
   return match[1]?.split('.').every(part => !/^0\d+$/.test(part)) ?? true;
 }
 
+function isPortablePackageName(name) {
+  if (/^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.exec(name)?.[0] !== name) return false;
+  // Avoid dot-segment normalization and Windows device/filename aliases.
+  return name.split('/').every(segment => !segment.endsWith('.') &&
+    !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(segment));
+}
+
 // Local-only readiness signal: no registry calls, subprocesses or generated files.
 export function inspectInstallation({root = defaultRoot, nodeVersion = process.versions.node, loadJson = readJson} = {}) {
   const manifest = loadJson(join(root, 'package.json'));
@@ -80,7 +87,7 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
     };
     const expected = dependencies[name];
     const issues = [];
-    const safeName = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(name) && !name.split('/').includes('..');
+    const safeName = isPortablePackageName(name);
     const pinned = isExactPin(expected);
     if (!safeName) issues.push('invalid-package-name');
     if (!pinned) issues.push('not-exactly-pinned');
