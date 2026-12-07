@@ -7,6 +7,8 @@ import {validateScan} from './compare.mjs';
 
 const fixturesPath = new URL('../fixtures/catalog-cases.json', import.meta.url);
 const baselinePath = new URL('../baselines/expected.json', import.meta.url);
+const manifestPath = new URL('../package.json', import.meta.url);
+const referenceConfiguration = ' / JSON Schema Draft 2020-12, format assertions off';
 
 function installedPackageVersion(entrypoint, name) {
   // Resolve public code first: packages may not export package.json directly.
@@ -74,7 +76,7 @@ export function evaluate(cases = getCases()) {
   return {
     reportVersion: 1,
     implementations: {webCore: installedPackageVersion('@a2ui/web_core/catalog', '@a2ui/web_core'),
-      reference: 'Ajv ' + installedPackageVersion('ajv/dist/2020.js', 'ajv') + ' / JSON Schema Draft 2020-12, format assertions off'},
+      reference: 'Ajv ' + installedPackageVersion('ajv/dist/2020.js', 'ajv') + referenceConfiguration},
     fixtureCount: rows.length,
     divergenceCount: divergences.length,
     divergenceIds: divergences,
@@ -90,13 +92,19 @@ export function checkBaseline(report, baseline = getBaseline()) {
   const expected = [...baseline.knownUpstreamDisagreements, ...baseline.additionalDisagreements].sort();
   const actual = [...report.divergenceIds].sort();
   const observedWebCoreVersion = report.implementations?.webCore ?? null;
+  const expectedReferenceImplementation = 'Ajv ' +
+    JSON.parse(readFileSync(manifestPath, 'utf8')).dependencies.ajv + referenceConfiguration;
+  const observedReferenceImplementation = report.implementations.reference;
   const ok = report.fixtureCount === baseline.cases && JSON.stringify(actual) === JSON.stringify(expected) &&
     observedWebCoreVersion === baseline.webCoreVersion &&
+    observedReferenceImplementation === expectedReferenceImplementation &&
     missingFixtures.length === 0 && unexpectedFixtures.length === 0;
   return {
     ok,
     expectedWebCoreVersion: baseline.webCoreVersion,
     observedWebCoreVersion,
+    expectedReferenceImplementation,
+    observedReferenceImplementation,
     expectedCount: baseline.cases,
     observedCount: report.fixtureCount,
     missingFixtures,
