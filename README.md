@@ -195,6 +195,8 @@ Strict scan also compares the observed Ajv version and reference configuration w
 
 Strict scan checks fixture category labels against the pinned baseline (reported-upstream, additional, format-opt-in or control). Missing, unknown or incorrectly assigned labels on known fixtures are listed by ID in `categoryMismatches` and fail strict verification even when validator decisions and discrepancy totals match. This checks classification consistency, not new SDK behavior.
 
+Saved scan comparisons also report changed, added or removed category labels on common fixtures in `categoryChanged`. Category-only drift fails `compare --strict` without being counted as a validator decision change. Legacy version-1 reports may omit labels; two absent labels compare equal, while an invalid supplied label is rejected as malformed evidence.
+
 ```bash
 node src/cli.mjs scan --strict --out out/before.json
 # After a deliberate package upgrade and npm ci:
