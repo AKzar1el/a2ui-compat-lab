@@ -43,13 +43,18 @@ export function getBaseline() {
   return JSON.parse(readFileSync(baselinePath, 'utf8'));
 }
 
-export function evaluate(cases = getCases()) {
-  // Explicitly disable format assertions: Draft 2020-12 treats this as an optional vocabulary.
-  const ajv = new Ajv2020({strict: false, validateFormats: false, allErrors: true, removeAdditional: false, coerceTypes: false, useDefaults: false});
-  const baseline = getBaseline();
+function categoryFor(baseline) {
   const known = new Set(baseline.knownUpstreamDisagreements);
   const additional = new Set(baseline.additionalDisagreements);
   const formatDependent = new Set(baseline.formatDependentExcluded);
+  return id => known.has(id) ? 'reported-upstream' : additional.has(id) ? 'additional' :
+    formatDependent.has(id) ? 'format-opt-in' : 'control';
+}
+
+export function evaluate(cases = getCases()) {
+  // Explicitly disable format assertions: Draft 2020-12 treats this as an optional vocabulary.
+  const ajv = new Ajv2020({strict: false, validateFormats: false, allErrors: true, removeAdditional: false, coerceTypes: false, useDefaults: false});
+  const classify = categoryFor(getBaseline());
   const rows = [];
   for (const [id, schema, value] of cases) {
     const reference = ajv.compile(schema);
@@ -69,7 +74,7 @@ export function evaluate(cases = getCases()) {
       referenceValid,
       webCoreValid,
       divergent: referenceValid !== webCoreValid,
-      category: known.has(id) ? 'reported-upstream' : additional.has(id) ? 'additional' : formatDependent.has(id) ? 'format-opt-in' : 'control',
+      category: classify(id),
     });
   }
   const divergences = rows.filter(row => row.divergent).map(row => row.id).sort();
@@ -89,6 +94,9 @@ export function checkBaseline(report, baseline = getBaseline()) {
   const expectedFixtures = new Set(getCases().map(([id]) => id));
   const missingFixtures = [...expectedFixtures].filter(id => !rows.has(id)).sort();
   const unexpectedFixtures = [...rows.keys()].filter(id => !expectedFixtures.has(id)).sort();
+  const classify = categoryFor(baseline);
+  const categoryMismatches = [...expectedFixtures].filter(id => rows.has(id) &&
+    rows.get(id).category !== classify(id)).sort();
   const expected = [...baseline.knownUpstreamDisagreements, ...baseline.additionalDisagreements].sort();
   const actual = [...report.divergenceIds].sort();
   const observedWebCoreVersion = report.implementations?.webCore ?? null;
@@ -98,7 +106,7 @@ export function checkBaseline(report, baseline = getBaseline()) {
   const ok = report.fixtureCount === baseline.cases && JSON.stringify(actual) === JSON.stringify(expected) &&
     observedWebCoreVersion === baseline.webCoreVersion &&
     observedReferenceImplementation === expectedReferenceImplementation &&
-    missingFixtures.length === 0 && unexpectedFixtures.length === 0;
+    missingFixtures.length === 0 && unexpectedFixtures.length === 0 && categoryMismatches.length === 0;
   return {
     ok,
     expectedWebCoreVersion: baseline.webCoreVersion,
@@ -109,6 +117,7 @@ export function checkBaseline(report, baseline = getBaseline()) {
     observedCount: report.fixtureCount,
     missingFixtures,
     unexpectedFixtures,
+    categoryMismatches,
     expectedDiscrepancies: expected,
     observedDiscrepancies: actual,
     newlyObserved: actual.filter(id => !expected.includes(id)),

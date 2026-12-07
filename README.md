@@ -193,6 +193,8 @@ Save a scan report **before** upgrading the pinned dependency, then scan again a
 
 Strict scan also compares the observed Ajv version and reference configuration with the current exact Ajv dependency pin and expected Draft 2020-12 configuration (format assertions off). The expected and observed reference implementation strings appear in the baseline result. This checks provenance consistency with the current project manifest, not the integrity of installed package bytes or historical reference versions; use saved scan comparisons when reviewing intentional dependency upgrades.
 
+Strict scan checks fixture category labels against the pinned baseline (reported-upstream, additional, format-opt-in or control). Missing, unknown or incorrectly assigned labels on known fixtures are listed by ID in `categoryMismatches` and fail strict verification even when validator decisions and discrepancy totals match. This checks classification consistency, not new SDK behavior.
+
 ```bash
 node src/cli.mjs scan --strict --out out/before.json
 # After a deliberate package upgrade and npm ci:
