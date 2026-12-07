@@ -21,10 +21,11 @@ function readJson(path) {
 
 function isExactPin(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(value);
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(value);
   if (match?.[0] !== value) return false;
+  if (!match.slice(1, 4).every(part => Number.isSafeInteger(Number(part)))) return false;
   // Numeric prerelease identifiers cannot contain leading zeroes; build identifiers can.
-  return match[1]?.split('.').every(part => !/^0\d+$/.test(part)) ?? true;
+  return match[4]?.split('.').every(part => !/^0\d+$/.test(part)) ?? true;
 }
 
 function isPortablePackageName(name) {
