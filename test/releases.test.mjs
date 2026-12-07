@@ -130,10 +130,12 @@ test('successful and other-failure probes have stable machine-readable outcomes'
 test('a successful npm probe requires a fresh lockfile with the exact direct package pins', () => {
   const {packages} = getReleaseCases()[0];
   const name = 'a2ui-compat-lab-clean-install';
+  const digest = (algorithm, bytes) => `${algorithm}-${Buffer.alloc(bytes, 1).toString('base64')}`;
   const lock = {name, version: '0.0.0', lockfileVersion: 3, packages: {
     '': {name, version: '0.0.0', dependencies: {...packages}},
     ...Object.fromEntries(Object.entries(packages).map(([pkg, version]) =>
-      [`node_modules/${pkg}`, {version, resolved: `https://registry.npmjs.org/${pkg}/-/${pkg.split('/').at(-1)}-${version}.tgz`}])),
+      [`node_modules/${pkg}`, {version, resolved: `https://registry.npmjs.org/${pkg}/-/${pkg.split('/').at(-1)}-${version}.tgz`,
+        integrity: digest('sha512', 64)}])),
   }};
   const classify = readLockfile => classifyInstallResult({status: 0}, {packages, readLockfile});
   const invalid = {observed: 'infrastructure-error', failureKind: 'invalid-resolution-evidence', npmErrorCode: null};
@@ -159,6 +161,11 @@ test('a successful npm probe requires a fresh lockfile with the exact direct pac
     copy => { copy.packages['node_modules/react'].resolved = 'https:\\example.test\\react.tgz'; },
     copy => { copy.packages['node_modules/react'].resolved = 'https://example.test/'; },
     copy => { copy.packages['node_modules/react'].resolved = 'https://example.test/react.tgz#abc'; },
+    copy => { delete copy.packages['node_modules/react'].integrity; },
+    ...[null, 42, '', 'sha512-not-a-digest', 'sha512-YQ==', digest('md5', 16),
+      digest('sha512', 63), digest('sha1', 21), `${digest('sha512', 64)} invalid`,
+      digest('sha512', 64).replace(/==$/, '='), digest('sha512', 64).replace(/Q==$/, 'R==')].map(integrity =>
+      copy => { copy.packages['node_modules/react'].integrity = integrity; }),
   ]) {
     const copy = structuredClone(lock);
     mutate(copy);
@@ -171,6 +178,12 @@ test('a successful npm probe requires a fresh lockfile with the exact direct pac
   const mirror = structuredClone(lock);
   mirror.packages['node_modules/react'].resolved = 'https://mirror.example.test/?package=react';
   assert.equal(classify(() => JSON.stringify(mirror)).observed, 'resolves');
+  for (const integrity of [digest('sha1', 20), digest('sha256', 32), digest('sha384', 48),
+    digest('sha512', 64).replace(/=+$/, ''),
+    `${digest('sha1', 20)} ${digest('sha512', 64)}`]) {
+    mirror.packages['node_modules/react'].integrity = integrity;
+    assert.equal(classify(() => JSON.stringify(mirror)).observed, 'resolves');
+  }
   assert.equal(classifyInstallResult({status: 1, stderr: 'npm error code ERESOLVE'}, {
     packages, readLockfile: () => { throw new Error('no lockfile expected'); },
   }).observed, 'ERESOLVE');

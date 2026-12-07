@@ -28,6 +28,20 @@ function hasNetworkResolution(value) {
   }
 }
 
+function hasIntegrityMetadata(value) {
+  if (typeof value !== 'string' || !value || value.trim() !== value) return false;
+  const digestLengths = {sha1: 20, sha256: 32, sha384: 48, sha512: 64};
+  return value.split(/\s+/).every(token => {
+    const match = /^(sha1|sha256|sha384|sha512)-([A-Za-z0-9+/]+={0,2})$/.exec(token);
+    if (!match) return false;
+    const [, algorithm, encoded] = match;
+    const digest = Buffer.from(encoded, 'base64');
+    const canonical = digest.toString('base64');
+    return digest.length === digestLengths[algorithm] &&
+      (encoded === canonical || encoded === canonical.replace(/=+$/, ''));
+  });
+}
+
 function hasExpectedResolution({packages, readLockfile}) {
   try {
     const lock = JSON.parse(readLockfile());
@@ -40,7 +54,8 @@ function hasExpectedResolution({packages, readLockfile}) {
       const entry = lock.packages[`node_modules/${pkg}`];
       return Object.hasOwn(root.dependencies, pkg) && root.dependencies[pkg] === version &&
         entry?.version === version && (entry.link === undefined || entry.link === false) &&
-        (entry.name === undefined || entry.name === pkg) && hasNetworkResolution(entry.resolved);
+        (entry.name === undefined || entry.name === pkg) && hasNetworkResolution(entry.resolved) &&
+        hasIntegrityMetadata(entry.integrity);
     });
   } catch {
     return false;
@@ -82,7 +97,7 @@ function nextAction(kind) {
   if (kind === 'runner-failure' || kind === 'unknown-runner-state' || kind === 'contradictory-runner-state')
     return 'Check local npm invocation and runner health before retrying.';
   if (kind === 'invalid-resolution-evidence')
-    return 'Check that npm produced a local lockfile containing every exact requested package pin and network resolution before retrying.';
+    return 'Check that npm produced a local lockfile containing every exact requested package pin, network resolution and integrity digest before retrying.';
   if (kind === 'dependency-conflict') return 'Review the pinned peer dependency constraints before changing the expected baseline.';
   if (kind === 'ambiguous-npm-error' || kind === 'other-npm-error')
     return 'Inspect the npm error output; do not classify this as a peer dependency conflict.';
