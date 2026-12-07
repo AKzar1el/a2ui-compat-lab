@@ -189,7 +189,7 @@ The probe also explicitly selects local installation, lockfile format 3 and rete
 
 ### Review SDK upgrades without overwriting evidence
 
-Save a scan report **before** upgrading the pinned dependency, then scan again after the update. The scan records the **installed** `@a2ui/web_core` version rather than the expected baseline version. A version mismatch fails `scan --strict` even if all discrepancy IDs remain unchanged.
+Save a scan report **before** upgrading the pinned dependency, then scan again after the update. The scan records the **installed** `@a2ui/web_core` version rather than the expected baseline version. A version mismatch fails `scan --strict` even if all discrepancy IDs remain unchanged. The strict baseline also validates the observed report's row decisions and totals, and checks its complete fixture ID set against the current checked-in fixture suite. Missing or unexpected fixture IDs are reported separately from newly observed or resolved discrepancies; changing the fixture definitions themselves still requires review.
 
 ```bash
 node src/cli.mjs scan --strict --out out/before.json

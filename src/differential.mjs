@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import {Catalog} from '@a2ui/web_core/catalog';
+import {validateScan} from './compare.mjs';
 
 const fixturesPath = new URL('../fixtures/catalog-cases.json', import.meta.url);
 const baselinePath = new URL('../baselines/expected.json', import.meta.url);
@@ -82,17 +83,24 @@ export function evaluate(cases = getCases()) {
 }
 
 export function checkBaseline(report, baseline = getBaseline()) {
+  const rows = validateScan(report, 'Observed scan');
+  const expectedFixtures = new Set(getCases().map(([id]) => id));
+  const missingFixtures = [...expectedFixtures].filter(id => !rows.has(id)).sort();
+  const unexpectedFixtures = [...rows.keys()].filter(id => !expectedFixtures.has(id)).sort();
   const expected = [...baseline.knownUpstreamDisagreements, ...baseline.additionalDisagreements].sort();
   const actual = [...report.divergenceIds].sort();
   const observedWebCoreVersion = report.implementations?.webCore ?? null;
   const ok = report.fixtureCount === baseline.cases && JSON.stringify(actual) === JSON.stringify(expected) &&
-    observedWebCoreVersion === baseline.webCoreVersion;
+    observedWebCoreVersion === baseline.webCoreVersion &&
+    missingFixtures.length === 0 && unexpectedFixtures.length === 0;
   return {
     ok,
     expectedWebCoreVersion: baseline.webCoreVersion,
     observedWebCoreVersion,
     expectedCount: baseline.cases,
     observedCount: report.fixtureCount,
+    missingFixtures,
+    unexpectedFixtures,
     expectedDiscrepancies: expected,
     observedDiscrepancies: actual,
     newlyObserved: actual.filter(id => !expected.includes(id)),

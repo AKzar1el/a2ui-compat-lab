@@ -50,7 +50,7 @@ export function compareScans(before, after) {
   };
 }
 
-function validateScan(report, label) {
+export function validateScan(report, label) {
   if (!report || report.reportVersion !== 1 || !Array.isArray(report.rows) ||
       !report.implementations || typeof report.implementations.webCore !== 'string' ||
       typeof report.implementations.reference !== 'string' ||
