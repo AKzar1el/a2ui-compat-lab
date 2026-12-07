@@ -86,3 +86,21 @@ test('baseline detects reference validator version and configuration drift', () 
   assert.equal(check.expectedReferenceImplementation, report.implementations.reference);
   assert.equal(check.observedReferenceImplementation, report.implementations.reference);
 });
+
+test('baseline detects fixture category drift even with unchanged decisions and IDs', () => {
+  const changed = structuredClone(report);
+  const reported = changed.rows.find(row => row.category === 'reported-upstream');
+  const additional = changed.rows.find(row => row.category === 'additional');
+  const format = changed.rows.find(row => row.category === 'format-opt-in');
+  const control = changed.rows.find(row => row.category === 'control');
+  reported.category = 'additional';
+  additional.category = 'reported-upstream';
+  delete format.category;
+  control.category = 'unknown';
+  const result = checkBaseline(changed);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.categoryMismatches, [reported.id, additional.id, format.id, control.id].sort());
+  assert.deepEqual(result.newlyObserved, []);
+  assert.deepEqual(result.resolvedSinceBaseline, []);
+  assert.deepEqual(check.categoryMismatches, []);
+});
