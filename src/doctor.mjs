@@ -47,6 +47,8 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
 
   const lock = loadJson(join(root, 'package-lock.json'));
   const lockRoot = lock.data?.packages?.[''];
+  const lockDependencies = lockRoot?.dependencies;
+  const validLockDependencies = Boolean(lockDependencies && typeof lockDependencies === 'object' && !Array.isArray(lockDependencies));
   const lockIssues = [];
   if (lock.error) lockIssues.push(lock.error);
   else {
@@ -60,6 +62,10 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
       if (typeof manifest.data.version !== 'string' || !manifest.data.version.trim() ||
           lock.data.version !== manifest.data.version || lockRoot.version !== manifest.data.version)
         lockIssues.push('project-version-mismatch');
+      if (!validLockDependencies) lockIssues.push('invalid-lock-dependencies');
+      else if (Object.keys(lockDependencies).length !== Object.keys(dependencies).length ||
+          Object.keys(dependencies).some(name => !Object.hasOwn(lockDependencies, name)))
+        lockIssues.push('lock-direct-dependency-set-mismatch');
     }
   }
 
@@ -82,7 +88,8 @@ export function inspectInstallation({root = defaultRoot, nodeVersion = process.v
     if (locked !== expected) issues.push('lock-version-mismatch');
     if (lockEntry?.name !== undefined && lockEntry.name !== name) issues.push('lock-name-mismatch');
     if (lockEntry?.link !== undefined && lockEntry.link !== false) issues.push('lock-link-not-allowed');
-    if (lockRoot?.dependencies?.[name] !== expected) issues.push('lock-direct-pin-mismatch');
+    if (!validLockDependencies || !Object.hasOwn(lockDependencies, name) || lockDependencies[name] !== expected)
+      issues.push('lock-direct-pin-mismatch');
     const installedFile = safeName ? loadJson(join(root, 'node_modules', ...name.split('/'), 'package.json')) : null;
     const installed = installedFile?.data?.version ?? null;
     if (installedFile?.error) issues.push('install-' + installedFile.error);

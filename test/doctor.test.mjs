@@ -6,7 +6,7 @@ function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', expected = '0.15
   lockRootPin = expected, lockRootVersion = '0.1.0', malformedLock = false,
   lockName = 'a2ui-compat-lab', lockRootName = 'a2ui-compat-lab', lockVersion = '0.1.0', lockfileVersion = 3,
   dependencyName = '@a2ui/web_core', installedName = dependencyName, absentInstall = false, omitDependencies = [],
-  lockEntryFields = {}} = {}) {
+  lockEntryFields = {}, mutateLockRoot = () => {}} = {}) {
   const files = new Map([
     ['package.json', {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: nodeEngine}, dependencies: {[dependencyName]: expected}}],
     ['package-lock.json', {name: lockName, version: lockVersion, lockfileVersion,
@@ -26,6 +26,7 @@ function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', expected = '0.15
     files.delete('node_modules/' + missing + '/package.json');
   }
   if (absentInstall) files.delete('node_modules/' + dependencyName + '/package.json');
+  mutateLockRoot(files.get('package-lock.json').packages['']);
   return inspectInstallation({root: '/virtual', nodeVersion, loadJson(path) {
     const key = path.replaceAll('\\', '/').replace(/^\/virtual\//, '');
     if (malformedLock && key === 'package-lock.json') return {data: null, error: 'invalid-json'};
@@ -163,6 +164,29 @@ test('doctor catches lockfile project-version drift independently of installed S
   const report = fixture({lockRootVersion: '0.0.1'});
   assert.equal(report.ok, false);
   assert.deepEqual(report.lockfile.issues, ['project-version-mismatch']);
+});
+
+test('doctor verifies the complete direct lockfile dependency declaration set', () => {
+  const extra = fixture({mutateLockRoot(root) {
+    root.dependencies['retired-package'] = '1.0.0';
+  }});
+  assert.equal(extra.packages.every(item => item.ok), true);
+  assert.equal(extra.ok, false);
+  assert.deepEqual(extra.lockfile.issues, ['lock-direct-dependency-set-mismatch']);
+
+  const missing = fixture({mutateLockRoot(root) { delete root.dependencies.ajv; }});
+  assert.equal(missing.ok, false);
+  assert.deepEqual(missing.lockfile.issues, ['lock-direct-dependency-set-mismatch']);
+  assert.ok(missing.packages.find(item => item.name === 'ajv').issues.includes('lock-direct-pin-mismatch'));
+
+  for (const dependencies of [null, [], 'invalid', undefined]) {
+    const report = fixture({mutateLockRoot(root) { root.dependencies = dependencies; }});
+    assert.equal(report.ok, false);
+    assert.deepEqual(report.lockfile.issues, ['invalid-lock-dependencies']);
+  }
+  assert.equal(fixture({mutateLockRoot(root) {
+    root.dependencies = {ajv: '8.20.0', '@a2ui/web_core': '0.15.0'};
+  }}).ok, true);
 });
 
 test('doctor verifies both lockfile project identities and the supported lockfile format', () => {
