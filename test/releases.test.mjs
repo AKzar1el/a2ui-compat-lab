@@ -6,7 +6,7 @@ test('release probe explicitly overrides npm settings that weaken strict resolut
   const args = releaseProbeArgs();
   for (const required of ['--strict-peer-deps', '--legacy-peer-deps=false', '--force=false',
     '--dry-run=false', '--package-lock=true', '--package-lock-only', '--ignore-scripts',
-    '--global=false', '--lockfile-version=3']) {
+    '--global=false', '--lockfile-version=3', '--omit-lockfile-registry-resolved=false']) {
     assert.ok(args.includes(required), `missing explicit npm setting: ${required}`);
   }
 });
@@ -133,7 +133,7 @@ test('a successful npm probe requires a fresh lockfile with the exact direct pac
   const lock = {name, version: '0.0.0', lockfileVersion: 3, packages: {
     '': {name, version: '0.0.0', dependencies: {...packages}},
     ...Object.fromEntries(Object.entries(packages).map(([pkg, version]) =>
-      [`node_modules/${pkg}`, {version}])),
+      [`node_modules/${pkg}`, {version, resolved: `https://registry.npmjs.org/${pkg}/-/${pkg.split('/').at(-1)}-${version}.tgz`}])),
   }};
   const classify = readLockfile => classifyInstallResult({status: 0}, {packages, readLockfile});
   const invalid = {observed: 'infrastructure-error', failureKind: 'invalid-resolution-evidence', npmErrorCode: null};
@@ -149,6 +149,16 @@ test('a successful npm probe requires a fresh lockfile with the exact direct pac
     copy => { copy.packages['node_modules/@a2ui/web_core'].version = '0.15.0'; },
     copy => { copy.packages['node_modules/react'].link = true; },
     copy => { copy.packages['node_modules/react'].name = 'other-package'; },
+    copy => { delete copy.packages['node_modules/react'].resolved; },
+    copy => { copy.packages['node_modules/react'].resolved = 'file:../react.tgz'; },
+    copy => { copy.packages['node_modules/react'].resolved = 'git+https://example.test/react.git#abc'; },
+    copy => { copy.packages['node_modules/react'].resolved = 'https://'; },
+    copy => { copy.packages['node_modules/react'].resolved = 'https:///example.test/react.tgz'; },
+    copy => { copy.packages['node_modules/react'].resolved = 'https://user:password@example.test/react.tgz'; },
+    copy => { copy.packages['node_modules/react'].resolved = ' https://example.test/react.tgz'; },
+    copy => { copy.packages['node_modules/react'].resolved = 'https:\\example.test\\react.tgz'; },
+    copy => { copy.packages['node_modules/react'].resolved = 'https://example.test/'; },
+    copy => { copy.packages['node_modules/react'].resolved = 'https://example.test/react.tgz#abc'; },
   ]) {
     const copy = structuredClone(lock);
     mutate(copy);
@@ -158,6 +168,9 @@ test('a successful npm probe requires a fresh lockfile with the exact direct pac
     assert.deepEqual(classify(() => JSON.stringify({...lock, lockfileVersion})),
       {observed: 'resolves', failureKind: null, npmErrorCode: null});
   }
+  const mirror = structuredClone(lock);
+  mirror.packages['node_modules/react'].resolved = 'https://mirror.example.test/?package=react';
+  assert.equal(classify(() => JSON.stringify(mirror)).observed, 'resolves');
   assert.equal(classifyInstallResult({status: 1, stderr: 'npm error code ERESOLVE'}, {
     packages, readLockfile: () => { throw new Error('no lockfile expected'); },
   }).observed, 'ERESOLVE');
