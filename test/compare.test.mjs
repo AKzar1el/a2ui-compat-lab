@@ -80,6 +80,28 @@ test('comparison rejects malformed supplied categories but accepts legacy report
   }
 });
 
+test('comparison flags fixture fingerprint drift independently of decisions', () => {
+  const before = scan([['b', false, true], ['a', true, true], ['legacy', true, true]]);
+  before.rows[0].fixtureSha256 = 'a'.repeat(64);
+  before.rows[1].fixtureSha256 = 'b'.repeat(64);
+  const after = structuredClone(before);
+  after.rows[0].fixtureSha256 = 'c'.repeat(64);
+  delete after.rows[1].fixtureSha256;
+  after.rows.reverse();
+  const result = compareScans(before, after);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.fixtureDefinitionChanged, ['a', 'b']);
+  assert.deepEqual(result.decisionChanged, []);
+  assert.deepEqual(compareScans(after, before).fixtureDefinitionChanged, ['a', 'b']);
+  assert.equal(compareScans(before, structuredClone(before)).ok, true);
+  for (const fingerprint of ['', null, 1, 'A'.repeat(64), 'a'.repeat(63), 'a'.repeat(64) + '\n']) {
+    const invalid = structuredClone(before);
+    invalid.rows[0].fixtureSha256 = fingerprint;
+    assert.throws(() => compareScans(invalid, before), /invalid fixture fingerprint/);
+    assert.throws(() => compareScans(before, invalid), /invalid fixture fingerprint/);
+  }
+});
+
 test('malformed, contradictory and duplicate reports fail closed', () => {
   const valid = scan([['one', false, true]]);
   assert.throws(() => compareScans({...valid, divergenceCount: 0}, valid), /inconsistent/);
@@ -197,6 +219,17 @@ test('comparison CLI is offline, deterministic, and strict on observed drift', (
     const categoryText = spawnSync(process.execPath, categoryArgs, {encoding: 'utf8', timeout: 20000});
     assert.equal(categoryText.status, 1, categoryText.stderr);
     assert.match(categoryText.stdout, /categoryChanged: a/);
+    const fingerprintOnly = structuredClone(before);
+    fingerprintOnly.rows[0].fixtureSha256 = 'a'.repeat(64);
+    const fingerprintPath = join(root, 'fingerprint.json');
+    writeFileSync(fingerprintPath, JSON.stringify(fingerprintOnly));
+    const fingerprintArgs = [cli, 'compare', '--before', prev, '--after', fingerprintPath, '--strict'];
+    const fingerprintJson = spawnSync(process.execPath, [...fingerprintArgs, '--json'], {encoding: 'utf8', timeout: 20000});
+    assert.equal(fingerprintJson.status, 1, fingerprintJson.stderr);
+    assert.deepEqual(JSON.parse(fingerprintJson.stdout).fixtureDefinitionChanged, ['a']);
+    const fingerprintText = spawnSync(process.execPath, fingerprintArgs, {encoding: 'utf8', timeout: 20000});
+    assert.equal(fingerprintText.status, 1, fingerprintText.stderr);
+    assert.match(fingerprintText.stdout, /fixtureDefinitionChanged: a/);
     const bad = spawnSync(process.execPath, [cli, 'compare', '--before', prev, '--strict'], {encoding: 'utf8', timeout: 20000});
     assert.equal(bad.status, 2);
     assert.match(bad.stderr, /requires --before FILE and --after FILE/);

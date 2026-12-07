@@ -145,7 +145,7 @@ async function main() {
     if (report.referenceImplementationChanged)
       console.log('  reference implementation changed; inspect before/after configuration');
     for (const key of ['resolved', 'newlyObserved', 'directionChanged', 'referenceChanged',
-      'decisionChanged', 'categoryChanged', 'addedFixtures', 'removedFixtures']) {
+      'decisionChanged', 'categoryChanged', 'fixtureDefinitionChanged', 'addedFixtures', 'removedFixtures']) {
       if (report[key].length) console.log('  ' + key + ': ' +
         report[key].map(safeComparisonText).join(', '));
     }

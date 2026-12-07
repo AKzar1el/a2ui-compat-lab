@@ -197,6 +197,8 @@ Strict scan checks fixture category labels against the pinned baseline (reported
 
 Saved scan comparisons also report changed, added or removed category labels on common fixtures in `categoryChanged`. Category-only drift fails `compare --strict` without being counted as a validator decision change. Legacy version-1 reports may omit labels; two absent labels compare equal, while an invalid supplied label is rejected as malformed evidence.
 
+Each new scan row includes `fixtureSha256`, the SHA-256 of the UTF-8 JSON serialization of `[schema, value]` before validation. Fixture list order and JSON file whitespace do not affect these fingerprints; object property order and array order are preserved. Strict scan checks fingerprints against the current checked-in fixture inputs (`fixtureDefinitionMismatches`), and saved comparisons flag changed or missing fingerprints on common IDs (`fixtureDefinitionChanged`). A comparison of two legacy rows without fingerprints can still match on recorded decisions, but cannot establish input identity. These are consistency checks, not signed attestations or proof that the checked-in fixture suite never changed.
+
 ```bash
 node src/cli.mjs scan --strict --out out/before.json
 # After a deliberate package upgrade and npm ci:
