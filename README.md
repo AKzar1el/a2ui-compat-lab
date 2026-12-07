@@ -210,6 +210,8 @@ Dependency names containing path aliases (such as `.`), trailing-dot segments, W
 
 The supported Node engine minimum uses canonical numeric components (`>=22`, `>=22.12` or `>=22.12.0`). Leading zeroes and components exceeding JavaScript's safe integer range fail the offline Node check rather than being silently normalized or rounded.
 
+Non-file metadata paths (for example, a directory named `package-lock.json` or an installed `package.json`) fail with `invalid-path` or `install-invalid-path` instead of a native filesystem exception. An invalid manifest path prevents the report from being constructed and returns a short diagnostic without the absolute path.
+
 For an **npm v2/v3 monorepo lockfile**, the separate offline consumer version preflight can check a named workspace instead of comparing that workspace's SDK declarations with the monorepo root. Both the manifest and the exact lockfile workspace link must match. Recorded SDK resolutions follow Node's nearest-first lookup through workspace-local, ancestor and root `node_modules` entries:
 
 ```bash

@@ -1,5 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {inspectInstallation} from '../src/doctor.mjs';
 
 const validLockEvidence = {
@@ -120,6 +123,40 @@ test('doctor fails closed when the locally installed SDK is absent', () => {
   const report = fixture({absentInstall: true});
   assert.equal(report.ok, false);
   assert.deepEqual(report.packages[0].issues, ['install-missing']);
+});
+
+test('doctor reports non-file metadata paths without leaking absolute paths', () => {
+  const root = mkdtempSync(join(tmpdir(), 'a2ui-doctor-metadata-'));
+  try {
+    const dependencies = {'@a2ui/web_core': '0.15.0', ajv: '8.20.0'};
+    const project = {name: 'a2ui-compat-lab', version: '0.1.0', dependencies};
+    const writeJson = (path, data) => writeFileSync(join(root, path), JSON.stringify(data));
+    mkdirSync(join(root, 'package.json'));
+    assert.throws(() => inspectInstallation({root}), {message: 'Project manifest is invalid-path'});
+    rmdirSync(join(root, 'package.json'));
+    writeJson('package.json', {...project, engines: {node: '>=22'}});
+    mkdirSync(join(root, 'package-lock.json'));
+    const invalidLock = inspectInstallation({root});
+    assert.equal(invalidLock.ok, false);
+    assert.deepEqual(invalidLock.lockfile.issues, ['invalid-path']);
+    rmdirSync(join(root, 'package-lock.json'));
+    writeJson('package-lock.json', {...project, lockfileVersion: 3, packages: {
+      '': project,
+      'node_modules/@a2ui/web_core': {version: dependencies['@a2ui/web_core'], ...validLockEvidence},
+      'node_modules/ajv': {version: dependencies.ajv, ...validLockEvidence},
+    }});
+    mkdirSync(join(root, 'node_modules', '@a2ui', 'web_core', 'package.json'), {recursive: true});
+    mkdirSync(join(root, 'node_modules', 'ajv'), {recursive: true});
+    writeJson('node_modules/ajv/package.json', {name: 'ajv', version: dependencies.ajv});
+    const invalidInstall = inspectInstallation({root});
+    assert.equal(invalidInstall.ok, false);
+    assert.equal(invalidInstall.lockfile.ok, true);
+    assert.deepEqual(invalidInstall.packages[0].issues, ['install-invalid-path']);
+    assert.equal(invalidInstall.packages[1].ok, true);
+    assert.equal(JSON.stringify(invalidInstall).includes(root), false);
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
 });
 
 test('doctor rejects an installed package with a matching version but wrong or missing identity', () => {
