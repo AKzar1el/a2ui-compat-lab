@@ -208,6 +208,8 @@ The offline doctor also uses the release probe's direct package resolution check
 
 Dependency names containing path aliases (such as `.`), trailing-dot segments, Windows reserved device names or trailing control characters fail with `invalid-package-name` before that package's installed metadata is read. This is a portable lexical path check, not filesystem link or package-content verification.
 
+The supported Node engine minimum uses canonical numeric components (`>=22`, `>=22.12` or `>=22.12.0`). Leading zeroes and components exceeding JavaScript's safe integer range fail the offline Node check rather than being silently normalized or rounded.
+
 For an **npm v2/v3 monorepo lockfile**, the separate offline consumer version preflight can check a named workspace instead of comparing that workspace's SDK declarations with the monorepo root. Both the manifest and the exact lockfile workspace link must match. Recorded SDK resolutions follow Node's nearest-first lookup through workspace-local, ancestor and root `node_modules` entries:
 
 ```bash
