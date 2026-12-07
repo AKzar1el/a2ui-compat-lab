@@ -217,6 +217,8 @@ test('doctor requires canonical exact dependency pins even when all metadata agr
   for (const expected of [
     '00.15.0', '0.015.0', '0.15.00', '0.15.0-..', '0.15.0-rc..1',
     '0.15.0-rc.01', '0.15.0-01', '0.15.0-', '0.15.0+bad..metadata',
+    '9007199254740992.0.0', '0.9007199254740992.0', '0.15.9007199254740992',
+    '9007199254740993.0.0-rc.1',
     '0.15.0\n', '^0.15.0', 'latest',
   ]) {
     const report = fixture({expected});
@@ -225,6 +227,7 @@ test('doctor requires canonical exact dependency pins even when all metadata agr
   }
   for (const expected of [
     '0.15.0', '0.15.0-rc.1', '0.15.0-01a', '0.15.0+build.01',
+    '9007199254740991.0.0', '0.9007199254740991.0', '0.15.9007199254740991',
   ]) {
     assert.equal(fixture({expected}).ok, true, expected);
   }
