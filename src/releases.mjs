@@ -80,6 +80,13 @@ export function getReleaseCases(manifest = JSON.parse(readFileSync(path, 'utf8')
   return manifest.cases;
 }
 
+export function releaseProbeArgs() {
+  // Ambient npm configuration must not weaken or skip the strict lockfile resolution.
+  return ['install', '--package-lock-only', '--strict-peer-deps', '--ignore-scripts',
+    '--legacy-peer-deps=false', '--force=false', '--dry-run=false', '--package-lock=true',
+    '--no-audit', '--no-fund', '--progress=false', '--fetch-retries=0'];
+}
+
 export function probeRelease(item, options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'a2ui-compat-matrix-'));
   try {
@@ -90,8 +97,7 @@ export function probeRelease(item, options = {}) {
       dependencies: item.packages,
     }, null, 2) + '\n');
     // Package names and versions are validated and pinned; package lifecycle scripts are disabled.
-    const npmArgs = ['install', '--package-lock-only', '--strict-peer-deps', '--ignore-scripts',
-      '--no-audit', '--no-fund', '--progress=false', '--fetch-retries=0'];
+    const npmArgs = releaseProbeArgs();
     const runner = process.platform === 'win32' ? 'npm.cmd' : 'npm';
     const result = spawnSync(runner, npmArgs, {
       cwd: root, shell: process.platform === 'win32', encoding: 'utf8',
