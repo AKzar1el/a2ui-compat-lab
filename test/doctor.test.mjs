@@ -11,7 +11,7 @@ function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', expected = '0.15
   lockRootPin = expected, lockRootVersion = '0.1.0', malformedLock = false,
   lockName = 'a2ui-compat-lab', lockRootName = 'a2ui-compat-lab', lockVersion = '0.1.0', lockfileVersion = 3,
   dependencyName = '@a2ui/web_core', installedName = dependencyName, absentInstall = false, omitDependencies = [],
-  lockEntryFields = {}, mutateLockRoot = () => {}} = {}) {
+  lockEntryFields = {}, mutateLockRoot = () => {}, readPaths = []} = {}) {
   const files = new Map([
     ['package.json', {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: nodeEngine}, dependencies: {[dependencyName]: expected}}],
     ['package-lock.json', {name: lockName, version: lockVersion, lockfileVersion,
@@ -34,6 +34,7 @@ function fixture({nodeVersion = '22.22.2', nodeEngine = '>=22', expected = '0.15
   mutateLockRoot(files.get('package-lock.json').packages['']);
   return inspectInstallation({root: '/virtual', nodeVersion, loadJson(path) {
     const key = path.replaceAll('\\', '/').replace(/^\/virtual\//, '');
+    readPaths.push(key);
     if (malformedLock && key === 'package-lock.json') return {data: null, error: 'invalid-json'};
     const data = files.get(key);
     return data ? {data, error: null} : {data: null, error: 'missing'};
@@ -180,10 +181,24 @@ test('doctor rejects unsupported Node runtime and malformed lockfile', () => {
   assert.deepEqual(report.lockfile.issues, ['invalid-json']);
 });
 
-test('doctor never resolves invalid dependency paths outside the repository', () => {
-  const report = fixture({dependencyName: '../../outside'});
-  assert.equal(report.ok, false);
-  assert.ok(report.packages[0].issues.includes('invalid-package-name'));
+test('doctor rejects unsafe package path segments before reading install metadata', () => {
+  for (const dependencyName of [
+    '../../outside', '.', '@scope/.', '@scope/..', 'package.', '@scope./package',
+    'NUL', 'aux.json', '@scope/COM1', '@scope/lpt9.bin', 'package\n',
+  ]) {
+    const readPaths = [];
+    const report = fixture({dependencyName, readPaths});
+    assert.equal(report.ok, false);
+    assert.ok(report.packages[0].issues.includes('invalid-package-name'), JSON.stringify(dependencyName));
+    assert.deepEqual(readPaths, ['package.json', 'package-lock.json', 'node_modules/ajv/package.json'],
+      JSON.stringify(dependencyName));
+  }
+  for (const dependencyName of ['package-name', '@scope/package.name', 'console-utils', 'auxiliary']) {
+    const readPaths = [];
+    const report = fixture({dependencyName, readPaths});
+    assert.deepEqual(report.packages[0].issues, [], dependencyName);
+    assert.ok(readPaths.includes('node_modules/' + dependencyName + '/package.json'));
+  }
 });
 
 test('doctor catches lockfile project-version drift independently of installed SDK', () => {
