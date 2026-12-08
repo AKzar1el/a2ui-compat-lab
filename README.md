@@ -166,7 +166,10 @@ Optional cross-SDK parity:
 ```bash
 python -m pip install a2ui-core==0.5.0
 python scripts/python_parity.py --ts out/differential.json --out out/python.json
+python -B -m unittest discover -s test -p python_parity_test.py
 ```
+
+Python parity checks the installed Python SDK version and rejects scan reports with missing, extra or duplicate fixture IDs, non-boolean or contradictory decisions, inconsistent totals, or a mismatched TypeScript SDK version. These checks do not independently authenticate the fixture fingerprints; generate the input with the strict TypeScript scan from the same checkout.
 
 Network-dependent published-release matrix (do not run on every commit or wake):
 
