@@ -171,6 +171,8 @@ python -B -m unittest discover -s test -p python_parity_test.py
 
 Python parity checks the installed Python SDK version and rejects scan reports with missing, extra or duplicate fixture IDs, non-boolean or contradictory decisions, inconsistent totals, or a mismatched TypeScript SDK version. It also requires the exact Ajv version and reference configuration from the current project pin, fixture categories matching the local baseline, and a matching input fingerprint for every fixture. Node 22+ must be available on PATH: parity uses the same offline JavaScript fingerprint implementation as the scan instead of approximating JavaScript JSON serialization in Python. Missing or changed fingerprints fail closed, including legacy reports without fingerprints. This checks consistency with local fixture inputs, not signed provenance or installed package bytes; generate the input with the strict TypeScript scan from the same checkout.
 
+The Python parity runner accepts regular UTF-8 JSON scan files from 1 byte to 8 MiB, matching the saved-scan comparison limit. Invalid, unreadable or oversized inputs fail with exit status 2 and a diagnostic that omits the input path and contents.
+
 Network-dependent published-release matrix (do not run on every commit or wake):
 
 ```bash
