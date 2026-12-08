@@ -154,6 +154,51 @@ class PythonParityEvidenceTest(unittest.TestCase):
         path.write_bytes(raw + b" " * (8 * 1024 * 1024 - len(raw)))
         self.assertTrue(run(path)["baselineMatches"])
 
+    def test_cli_output_never_overwrites_or_leaks_paths(self):
+        root = Path(__file__).resolve().parent.parent
+        private = Path(self.temp.name) / "PRIVATE_OUTPUT_PATH"
+        private.mkdir()
+        scan = private / "scan.json"
+        scan.write_bytes(self.path.read_bytes())
+        prior = private / "prior.json"
+        prior.write_bytes(b"previous evidence")
+        for output, message in (
+            (scan, "already exists"),
+            (prior, "already exists"),
+            (private, "report"),
+            (prior / "child.json", "Cannot prepare parity report directory"),
+        ):
+            with self.subTest(output=output.name):
+                scan.write_bytes(self.path.read_bytes())
+                prior.write_bytes(b"previous evidence")
+                result = subprocess.run(
+                    [sys.executable, str(root / "scripts" / "python_parity.py"),
+                     "--ts", str(scan), "--out", str(output)],
+                    cwd=root, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("PRIVATE_OUTPUT_PATH", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(scan.read_bytes(), self.path.read_bytes())
+                self.assertEqual(prior.read_bytes(), b"previous evidence")
+
+    def test_cli_creates_new_output_with_full_report(self):
+        root = Path(__file__).resolve().parent.parent
+        output = Path(self.temp.name) / "new-output" / "parity.json"
+        result = subprocess.run(
+            [sys.executable, str(root / "scripts" / "python_parity.py"),
+             "--ts", str(self.path), "--out", str(output)],
+            cwd=root, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertTrue(report["baselineMatches"])
+        self.assertEqual(len(report["rows"]), 25)
+        self.assertEqual(json.loads(result.stdout),
+                         {key: value for key, value in report.items() if key != "rows"})
+
 
 if __name__ == "__main__":
     unittest.main()
