@@ -8,6 +8,7 @@ import argparse
 from importlib.metadata import version
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 from a2ui.core import Catalog
@@ -18,7 +19,24 @@ class ParityEvidenceError(ValueError):
     """The supplied scan cannot support a cross-SDK parity conclusion."""
 
 
-def validate_ts_report(ts: dict, cases: list, baseline: dict, ajv_version: str) -> dict:
+def local_fixture_fingerprints(base: Path, fixture_text: str) -> dict:
+    # Use the same Node serializer as the scan, including JS number and key ordering.
+    try:
+        result = subprocess.run(
+            ["node", str(base / "scripts" / "fixture_fingerprints.mjs")],
+            input=fixture_text, encoding="utf-8", capture_output=True,
+            check=True, timeout=30,
+        )
+        fingerprints = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise ParityEvidenceError("Unable to compute local fixture fingerprints with Node") from exc
+    if not isinstance(fingerprints, dict):
+        raise ParityEvidenceError("Invalid local fixture fingerprint evidence")
+    return fingerprints
+
+
+def validate_ts_report(ts: dict, cases: list, baseline: dict, ajv_version: str,
+                       fingerprints: dict) -> dict:
     if not isinstance(ts, dict) or type(ts.get("reportVersion")) is not int or ts["reportVersion"] != 1:
         raise ParityEvidenceError("Expected a version-1 TypeScript scan report")
     implementations = ts.get("implementations")
@@ -43,6 +61,9 @@ def validate_ts_report(ts: dict, cases: list, baseline: dict, ajv_version: str) 
     expected_ids = {case[0] for case in cases}
     if len(expected_ids) != len(cases) or by_id.keys() != expected_ids:
         raise ParityEvidenceError("TypeScript scan fixture IDs do not match the local suite")
+    if (fingerprints.keys() != expected_ids
+            or any(row.get("fixtureSha256") != fingerprints[id_] for id_, row in by_id.items())):
+        raise ParityEvidenceError("TypeScript scan fixture fingerprint does not match the local inputs")
     # Match the strict TypeScript scan's category precedence.
     categories = {}
     for key, category in (("formatDependentExcluded", "format-opt-in"),
@@ -62,14 +83,16 @@ def validate_ts_report(ts: dict, cases: list, baseline: dict, ajv_version: str) 
 
 def run(ts_report_path: Path) -> dict:
     base = Path(__file__).resolve().parent.parent
-    cases = json.loads((base / "fixtures" / "catalog-cases.json").read_text(encoding="utf-8"))
+    fixture_text = (base / "fixtures" / "catalog-cases.json").read_text(encoding="utf-8")
+    cases = json.loads(fixture_text)
     baseline = json.loads((base / "baselines" / "expected.json").read_text(encoding="utf-8"))
     manifest = json.loads((base / "package.json").read_text(encoding="utf-8"))
     python_version = version("a2ui-core")
     if python_version != baseline["pythonCoreVersion"]:
         raise ParityEvidenceError("Installed Python A2UI Core version does not match the baseline")
     ts = json.loads(ts_report_path.read_text(encoding="utf-8"))
-    ts_by_id = validate_ts_report(ts, cases, baseline, manifest["dependencies"]["ajv"])
+    fingerprints = local_fixture_fingerprints(base, fixture_text)
+    ts_by_id = validate_ts_report(ts, cases, baseline, manifest["dependencies"]["ajv"], fingerprints)
     results = []
     for id_, schema, value in cases:
         cat = Catalog.from_json({

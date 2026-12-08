@@ -99,6 +99,23 @@ class PythonParityEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fixture category"):
             self.run_report(candidate)
 
+    def test_fixture_fingerprints_must_match_the_local_inputs(self):
+        for kind in ("missing", "malformed", "changed", "swapped"):
+            with self.subTest(kind=kind):
+                candidate = copy.deepcopy(self.valid)
+                first, second = candidate["rows"][:2]
+                if kind == "missing":
+                    del first["fixtureSha256"]
+                elif kind == "malformed":
+                    first["fixtureSha256"] = "not-a-hash"
+                elif kind == "changed":
+                    first["fixtureSha256"] = "0" * 64
+                else:
+                    first["fixtureSha256"], second["fixtureSha256"] = (
+                        second["fixtureSha256"], first["fixtureSha256"])
+                with self.assertRaisesRegex(ValueError, "fixture fingerprint"):
+                    self.run_report(candidate)
+
 
 if __name__ == "__main__":
     unittest.main()
