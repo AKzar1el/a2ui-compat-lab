@@ -169,7 +169,7 @@ python scripts/python_parity.py --ts out/differential.json --out out/python.json
 python -B -m unittest discover -s test -p python_parity_test.py
 ```
 
-Python parity checks the installed Python SDK version and rejects scan reports with missing, extra or duplicate fixture IDs, non-boolean or contradictory decisions, inconsistent totals, or a mismatched TypeScript SDK version. These checks do not independently authenticate the fixture fingerprints; generate the input with the strict TypeScript scan from the same checkout.
+Python parity checks the installed Python SDK version and rejects scan reports with missing, extra or duplicate fixture IDs, non-boolean or contradictory decisions, inconsistent totals, or a mismatched TypeScript SDK version. It also requires the exact Ajv version and reference configuration from the current project pin, and fixture categories matching the local baseline. These checks do not independently authenticate the fixture fingerprints or installed package bytes; generate the input with the strict TypeScript scan from the same checkout.
 
 Network-dependent published-release matrix (do not run on every commit or wake):
 

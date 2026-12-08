@@ -75,6 +75,30 @@ class PythonParityEvidenceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Python A2UI Core version"):
                 self.run_report(self.valid)
 
+    def test_reference_validator_provenance_must_match_the_local_pin(self):
+        reference = self.valid["implementations"]["reference"]
+        for changed in ("unrelated validator", "Ajv 0.0.0 / " + reference.split(" / ", 1)[1],
+                        reference.replace("format assertions off", "format assertions on"),
+                        reference.replace("Ajv ", "Other ")):
+            with self.subTest(reference=changed):
+                candidate = copy.deepcopy(self.valid)
+                candidate["implementations"]["reference"] = changed
+                with self.assertRaisesRegex(ValueError, "reference implementation"):
+                    self.run_report(candidate)
+
+    def test_fixture_categories_must_match_the_local_baseline(self):
+        for category in ("reported-upstream", "additional", "format-opt-in", "control"):
+            with self.subTest(category=category):
+                candidate = copy.deepcopy(self.valid)
+                row = next(row for row in candidate["rows"] if row["category"] == category)
+                row["category"] = "control" if category != "control" else "additional"
+                with self.assertRaisesRegex(ValueError, "fixture category"):
+                    self.run_report(candidate)
+        candidate = copy.deepcopy(self.valid)
+        del candidate["rows"][0]["category"]
+        with self.assertRaisesRegex(ValueError, "fixture category"):
+            self.run_report(candidate)
+
 
 if __name__ == "__main__":
     unittest.main()

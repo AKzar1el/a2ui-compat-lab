@@ -18,15 +18,16 @@ class ParityEvidenceError(ValueError):
     """The supplied scan cannot support a cross-SDK parity conclusion."""
 
 
-def validate_ts_report(ts: dict, cases: list, baseline: dict) -> dict:
+def validate_ts_report(ts: dict, cases: list, baseline: dict, ajv_version: str) -> dict:
     if not isinstance(ts, dict) or type(ts.get("reportVersion")) is not int or ts["reportVersion"] != 1:
         raise ParityEvidenceError("Expected a version-1 TypeScript scan report")
     implementations = ts.get("implementations")
     if (not isinstance(implementations, dict)
-            or implementations.get("webCore") != baseline["webCoreVersion"]
-            or not isinstance(implementations.get("reference"), str)
-            or not implementations["reference"].strip()):
+            or implementations.get("webCore") != baseline["webCoreVersion"]):
         raise ParityEvidenceError("TypeScript scan has invalid implementation provenance")
+    expected_reference = f"Ajv {ajv_version} / JSON Schema Draft 2020-12, format assertions off"
+    if implementations.get("reference") != expected_reference:
+        raise ParityEvidenceError("TypeScript scan reference implementation does not match the local pin")
     rows = ts.get("rows")
     if not isinstance(rows, list) or type(ts.get("fixtureCount")) is not int or ts["fixtureCount"] != len(rows):
         raise ParityEvidenceError("TypeScript scan has inconsistent fixture totals")
@@ -42,6 +43,14 @@ def validate_ts_report(ts: dict, cases: list, baseline: dict) -> dict:
     expected_ids = {case[0] for case in cases}
     if len(expected_ids) != len(cases) or by_id.keys() != expected_ids:
         raise ParityEvidenceError("TypeScript scan fixture IDs do not match the local suite")
+    # Match the strict TypeScript scan's category precedence.
+    categories = {}
+    for key, category in (("formatDependentExcluded", "format-opt-in"),
+                          ("additionalDisagreements", "additional"),
+                          ("knownUpstreamDisagreements", "reported-upstream")):
+        categories.update(dict.fromkeys(baseline[key], category))
+    if any(row.get("category") != categories.get(id_, "control") for id_, row in by_id.items()):
+        raise ParityEvidenceError("TypeScript scan fixture category does not match the local baseline")
     observed = sorted(row["id"] for row in rows if row["divergent"])
     ids = ts.get("divergenceIds")
     if (type(ts.get("divergenceCount")) is not int or ts["divergenceCount"] != len(observed)
@@ -55,11 +64,12 @@ def run(ts_report_path: Path) -> dict:
     base = Path(__file__).resolve().parent.parent
     cases = json.loads((base / "fixtures" / "catalog-cases.json").read_text(encoding="utf-8"))
     baseline = json.loads((base / "baselines" / "expected.json").read_text(encoding="utf-8"))
+    manifest = json.loads((base / "package.json").read_text(encoding="utf-8"))
     python_version = version("a2ui-core")
     if python_version != baseline["pythonCoreVersion"]:
         raise ParityEvidenceError("Installed Python A2UI Core version does not match the baseline")
     ts = json.loads(ts_report_path.read_text(encoding="utf-8"))
-    ts_by_id = validate_ts_report(ts, cases, baseline)
+    ts_by_id = validate_ts_report(ts, cases, baseline, manifest["dependencies"]["ajv"])
     results = []
     for id_, schema, value in cases:
         cat = Catalog.from_json({
