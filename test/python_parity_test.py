@@ -4,6 +4,7 @@ import copy
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -115,6 +116,43 @@ class PythonParityEvidenceTest(unittest.TestCase):
                         second["fixtureSha256"], first["fixtureSha256"])
                 with self.assertRaisesRegex(ValueError, "fixture fingerprint"):
                     self.run_report(candidate)
+
+    def test_cli_rejects_unreadable_or_malformed_scan_without_leaking_input(self):
+        root = Path(__file__).resolve().parent.parent
+        private = Path(self.temp.name) / "PRIVATE_SCAN_PATH"
+        private.mkdir()
+        inputs = [
+            (private / "missing.json", "Cannot read TypeScript scan report"),
+            (private, "regular JSON file of 1 byte to 8 MiB"),
+        ]
+        for name, content, message in (
+            ("empty", b"", "regular JSON file of 1 byte to 8 MiB"),
+            ("large", b" " * (8 * 1024 * 1024 + 1), "regular JSON file of 1 byte to 8 MiB"),
+            ("encoding", b"\xffPRIVATE_SCAN_CONTENT", "invalid UTF-8"),
+            ("syntax", b'{"PRIVATE_SCAN_CONTENT":}', "JSON is invalid"),
+            ("nested", b"[" * 2000, "JSON is invalid"),
+            ("non-json-number", b'{"PRIVATE_SCAN_CONTENT":NaN}', "JSON is invalid"),
+        ):
+            path = private / (name + ".json")
+            path.write_bytes(content)
+            inputs.append((path, message))
+        for path, message in inputs:
+            with self.subTest(case=path.name):
+                result = subprocess.run(
+                    [sys.executable, str(root / "scripts" / "python_parity.py"), "--ts", str(path)],
+                    cwd=root, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("PRIVATE_SCAN_", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_scan_at_byte_limit_is_accepted(self):
+        path = Path(self.temp.name) / "exact-limit.json"
+        raw = json.dumps(self.valid).encode("utf-8")
+        path.write_bytes(raw + b" " * (8 * 1024 * 1024 - len(raw)))
+        self.assertTrue(run(path)["baselineMatches"])
 
 
 if __name__ == "__main__":

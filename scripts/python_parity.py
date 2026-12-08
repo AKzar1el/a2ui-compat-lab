@@ -7,7 +7,9 @@ from __future__ import annotations
 import argparse
 from importlib.metadata import version
 import json
+import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
@@ -17,6 +19,45 @@ from a2ui.core.validation import SchemaValidator
 
 class ParityEvidenceError(ValueError):
     """The supplied scan cannot support a cross-SDK parity conclusion."""
+
+
+MAX_SCAN_BYTES = 8 * 1024 * 1024
+SCAN_SIZE_ERROR = "TypeScript scan report must be a regular JSON file of 1 byte to 8 MiB"
+
+
+def reject_non_json_constant(_value: str) -> None:
+    # Python's default decoder permits NaN and Infinity, unlike JSON.parse.
+    raise ValueError("Non-JSON numeric constant")
+
+
+def read_scan_report(path: Path) -> dict:
+    # Match the saved-scan comparison limit and never expose private paths or JSON in CLI errors.
+    try:
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or not 1 <= info.st_size <= MAX_SCAN_BYTES:
+            raise ParityEvidenceError(SCAN_SIZE_ERROR)
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(path, flags)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or not 1 <= info.st_size <= MAX_SCAN_BYTES:
+                raise ParityEvidenceError(SCAN_SIZE_ERROR)
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                data = stream.read(MAX_SCAN_BYTES + 1)
+        finally:
+            os.close(fd)
+        if not 1 <= len(data) <= MAX_SCAN_BYTES:
+            raise ParityEvidenceError(SCAN_SIZE_ERROR)
+    except OSError:
+        raise ParityEvidenceError("Cannot read TypeScript scan report; path omitted") from None
+    try:
+        contents = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ParityEvidenceError("TypeScript scan JSON contains invalid UTF-8; input contents omitted") from None
+    try:
+        return json.loads(contents, parse_constant=reject_non_json_constant)
+    except (ValueError, RecursionError):
+        raise ParityEvidenceError("TypeScript scan JSON is invalid; input contents omitted") from None
 
 
 def local_fixture_fingerprints(base: Path, fixture_text: str) -> dict:
@@ -90,7 +131,7 @@ def run(ts_report_path: Path) -> dict:
     python_version = version("a2ui-core")
     if python_version != baseline["pythonCoreVersion"]:
         raise ParityEvidenceError("Installed Python A2UI Core version does not match the baseline")
-    ts = json.loads(ts_report_path.read_text(encoding="utf-8"))
+    ts = read_scan_report(ts_report_path)
     fingerprints = local_fixture_fingerprints(base, fixture_text)
     ts_by_id = validate_ts_report(ts, cases, baseline, manifest["dependencies"]["ajv"], fingerprints)
     results = []
