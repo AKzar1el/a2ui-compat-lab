@@ -319,6 +319,61 @@ test('scan comparison rejects empty fixture reports instead of false-green parit
   assert.equal(compareScans(valid, structuredClone(valid)).ok, true);
 });
 
+test('comparison rejects duplicate JSON members in either source without leaking evidence', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-compare-duplicate-'));
+  const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
+  try {
+    const report = scan([['one', true, true], ['two', true, true]]);
+    const valid = join(dir, 'valid.json'), invalid = join(dir, 'invalid.json');
+    const output = join(dir, 'comparison.json');
+    const json = JSON.stringify(report);
+    writeFileSync(valid, json);
+    const variants = [
+      json.replace('"reportVersion":1', '"reportVersion":2,"reportVersion":1'),
+      json.replace('"webCore":"0.15.0"', '"webCore":"PRIVATE_DUPLICATE","web\\u0043ore":"0.15.0"'),
+      json.replace('"referenceValid":true', '"referenceValid":true,"referenceValid":true'),
+      json.replace('"rows":', '"extra":[{"nested":{"x":1,"x":2}}],"rows":'),
+    ];
+    for (const [index, raw] of variants.entries()) {
+      assert.notEqual(raw, json);
+      writeFileSync(invalid, raw);
+      const inputs = index % 2 ? [valid, invalid] : [invalid, valid];
+      const result = spawnSync(process.execPath, [cli, 'compare',
+        '--before', inputs[0], '--after', inputs[1], '--strict', '--json', '--out', output],
+      {encoding: 'utf8', timeout: 20000});
+      assert.equal(result.status, 2, result.stderr);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /duplicate object members/);
+      assert.doesNotMatch(result.stderr, /PRIVATE_DUPLICATE/);
+      assert.throws(() => readFileSync(output), {code: 'ENOENT'});
+      assert.equal(readFileSync(invalid, 'utf8'), raw);
+    }
+    // Repeated names in separate objects and JSON-like text inside strings are valid.
+    const clean = JSON.stringify({...report, extra: ['{"x":1,"x":2}', {x: 1}, {x: 2}]});
+    writeFileSync(invalid, clean);
+    const accepted = spawnSync(process.execPath, [cli, 'compare',
+      '--before', valid, '--after', invalid, '--strict', '--json'],
+    {encoding: 'utf8', timeout: 20000});
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.equal(JSON.parse(accepted.stdout).ok, true);
+    for (const [depth, status] of [[255, 0], [256, 2]]) {
+      const nested = json.replace('"rows":',
+        '"extra":' + '['.repeat(depth) + '0' + ']'.repeat(depth) + ',"rows":');
+      writeFileSync(invalid, nested);
+      const result = spawnSync(process.execPath, [cli, 'compare',
+        '--before', valid, '--after', invalid, '--strict', '--json'],
+      {encoding: 'utf8', timeout: 20000});
+      assert.equal(result.status, status, result.stderr);
+      if (status === 2) {
+        assert.match(result.stderr, /exceeds 256 nesting levels/);
+        assert.equal(result.stdout, '');
+      } else {
+        assert.equal(JSON.parse(result.stdout).ok, true);
+      }
+    }
+  } finally { rmSync(dir, {recursive: true, force: true}); }
+});
+
 test('comparison binds both source byte streams without treating formatting as drift', () => {
   const dir = mkdtempSync(join(tmpdir(), 'a2ui-compare-provenance-'));
   const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
