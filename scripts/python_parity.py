@@ -60,6 +60,22 @@ def read_scan_report(path: Path) -> dict:
         raise ParityEvidenceError("TypeScript scan JSON is invalid; input contents omitted") from None
 
 
+def write_parity_report(path: Path, report: dict) -> None:
+    contents = json.dumps(report, indent=2) + "\n"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        raise ParityEvidenceError("Cannot prepare parity report directory; path omitted") from None
+    try:
+        # Exclusive creation also rejects aliases to existing evidence, including the input scan.
+        with path.open("x", encoding="utf-8") as stream:
+            stream.write(contents)
+    except FileExistsError:
+        raise ParityEvidenceError("Parity report already exists; choose a new --out path") from None
+    except OSError:
+        raise ParityEvidenceError("Cannot write parity report; path omitted") from None
+
+
 def local_fixture_fingerprints(base: Path, fixture_text: str) -> dict:
     # Use the same Node serializer as the scan, including JS number and key ordering.
     try:
@@ -175,11 +191,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         report = run(args.ts)
+        if args.out:
+            write_parity_report(args.out, report)
     except ParityEvidenceError as exc:
         parser.error(str(exc))
-    if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "rows"}, indent=2))
     return 0 if report["baselineMatches"] else 1
 
