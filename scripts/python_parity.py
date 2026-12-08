@@ -5,6 +5,7 @@ Requires a2ui-core==0.5.0. This does not mock or reimplement either SDK.
 from __future__ import annotations
 
 import argparse
+from importlib.metadata import version
 import json
 from pathlib import Path
 import sys
@@ -13,11 +14,52 @@ from a2ui.core import Catalog
 from a2ui.core.validation import SchemaValidator
 
 
+class ParityEvidenceError(ValueError):
+    """The supplied scan cannot support a cross-SDK parity conclusion."""
+
+
+def validate_ts_report(ts: dict, cases: list, baseline: dict) -> dict:
+    if not isinstance(ts, dict) or type(ts.get("reportVersion")) is not int or ts["reportVersion"] != 1:
+        raise ParityEvidenceError("Expected a version-1 TypeScript scan report")
+    implementations = ts.get("implementations")
+    if (not isinstance(implementations, dict)
+            or implementations.get("webCore") != baseline["webCoreVersion"]
+            or not isinstance(implementations.get("reference"), str)
+            or not implementations["reference"].strip()):
+        raise ParityEvidenceError("TypeScript scan has invalid implementation provenance")
+    rows = ts.get("rows")
+    if not isinstance(rows, list) or type(ts.get("fixtureCount")) is not int or ts["fixtureCount"] != len(rows):
+        raise ParityEvidenceError("TypeScript scan has inconsistent fixture totals")
+    by_id = {}
+    for row in rows:
+        if (not isinstance(row, dict) or not isinstance(row.get("id"), str)
+                or not row["id"] or row["id"] in by_id):
+            raise ParityEvidenceError("TypeScript scan contains a malformed or duplicate fixture")
+        if (any(type(row.get(field)) is not bool for field in ("referenceValid", "webCoreValid", "divergent"))
+                or row["divergent"] != (row["referenceValid"] != row["webCoreValid"])):
+            raise ParityEvidenceError("TypeScript scan contains contradictory or non-boolean fixture decisions")
+        by_id[row["id"]] = row
+    expected_ids = {case[0] for case in cases}
+    if len(expected_ids) != len(cases) or by_id.keys() != expected_ids:
+        raise ParityEvidenceError("TypeScript scan fixture IDs do not match the local suite")
+    observed = sorted(row["id"] for row in rows if row["divergent"])
+    ids = ts.get("divergenceIds")
+    if (type(ts.get("divergenceCount")) is not int or ts["divergenceCount"] != len(observed)
+            or not isinstance(ids, list) or any(not isinstance(id_, str) for id_ in ids)
+            or sorted(ids) != observed):
+        raise ParityEvidenceError("TypeScript scan has inconsistent discrepancy totals")
+    return by_id
+
+
 def run(ts_report_path: Path) -> dict:
     base = Path(__file__).resolve().parent.parent
     cases = json.loads((base / "fixtures" / "catalog-cases.json").read_text(encoding="utf-8"))
+    baseline = json.loads((base / "baselines" / "expected.json").read_text(encoding="utf-8"))
+    python_version = version("a2ui-core")
+    if python_version != baseline["pythonCoreVersion"]:
+        raise ParityEvidenceError("Installed Python A2UI Core version does not match the baseline")
     ts = json.loads(ts_report_path.read_text(encoding="utf-8"))
-    ts_by_id = {row["id"]: row for row in ts["rows"]}
+    ts_by_id = validate_ts_report(ts, cases, baseline)
     results = []
     for id_, schema, value in cases:
         cat = Catalog.from_json({
@@ -39,12 +81,11 @@ def run(ts_report_path: Path) -> dict:
         })
     diff_ids = sorted(row["id"] for row in results if row["pythonDiffersFromWebCore"])
     ref_mismatches = [row["id"] for row in results if not row["pythonMatchesReference"]]
-    baseline = json.loads((base / "baselines" / "expected.json").read_text(encoding="utf-8"))
     expected = sorted(baseline["knownUpstreamDisagreements"] + baseline["additionalDisagreements"])
     ok = len(results) == baseline["cases"] and diff_ids == expected and not ref_mismatches
     return {
         "reportVersion": 1,
-        "pythonCoreVersion": baseline["pythonCoreVersion"],
+        "pythonCoreVersion": python_version,
         "cases": len(results),
         "crossSdkDisagreements": diff_ids,
         "pythonReferenceMismatches": ref_mismatches,
@@ -58,7 +99,10 @@ def main() -> int:
     parser.add_argument("--ts", required=True, type=Path, help="JSON report from node src/cli.mjs scan --out FILE")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
-    report = run(args.ts)
+    try:
+        report = run(args.ts)
+    except ParityEvidenceError as exc:
+        parser.error(str(exc))
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
