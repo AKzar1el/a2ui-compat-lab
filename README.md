@@ -173,6 +173,8 @@ Python parity checks the installed Python SDK version and rejects scan reports w
 
 The Python parity runner accepts regular UTF-8 JSON scan files from 1 byte to 8 MiB, matching the saved-scan comparison limit. Duplicate object members at any nesting depth are rejected rather than silently accepting the last value. Invalid, unreadable or oversized inputs fail with exit status 2 and a diagnostic that omits the input path and contents. `--out` creates a new report exclusively: it refuses existing files (including the input scan) and fails with exit status 2 and a path-redacted diagnostic if the output cannot be created. Choose a new output path for each run.
 
+Parity reports and their stdout summaries include `sourceScanSha256`, the SHA-256 of the exact scan bytes read (including whitespace), the validated `webCoreVersion` and `referenceImplementation`, and the installed `pythonCoreVersion`. Full report rows include the validated `fixtureSha256`. These additive version-1 fields let readers match archived reports to the source scan and fixture definitions; they are not signatures or proof of authentic SDK execution.
+
 Network-dependent published-release matrix (do not run on every commit or wake):
 
 ```bash
