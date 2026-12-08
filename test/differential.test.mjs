@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {evaluate, checkBaseline, getBaseline, getCases} from '../src/differential.mjs';
+import {fixtureFingerprint} from '../src/fixture-fingerprint.mjs';
+import {createHash} from 'node:crypto';
 
 const report = evaluate();
 const check = checkBaseline(report);
@@ -49,6 +51,26 @@ test('scan producer rejects ambiguous and duplicate custom fixture identities be
   assert.throws(() => evaluate([['same', schema, value], ['same', schema, value]]), /Fixture names must be unique/);
   const custom = evaluate([['meaningful fixture name', schema, value]]);
   assert.equal(custom.rows[0].id, 'meaningful fixture name');
+});
+
+test('scan producer rejects an empty fixture suite instead of emitting unreadable evidence', () => {
+  assert.throws(() => evaluate([]), /at least one fixture/);
+});
+
+test('fixture fingerprint refuses inputs that cannot round-trip through JSON without data loss', () => {
+  const sparse = new Array(1);
+  const cyclic = {};
+  cyclic.self = cyclic;
+  for (const value of [undefined, Infinity, -Infinity, NaN, -0, 1n, sparse,
+    {nested: undefined}, [undefined], new Date(0), cyclic]) {
+    assert.throws(() => fixtureFingerprint({}, value), /lossless JSON/);
+  }
+  assert.throws(() => fixtureFingerprint({type: 'object', default: undefined}, {}), /lossless JSON/);
+  assert.throws(() => evaluate([['invalid-value', {}, Infinity]]), /lossless JSON/);
+  const schema = {type: 'object', properties: {a: {type: 'array'}}};
+  const value = {a: [null, true, 12.5, 'text', {b: false}]};
+  const expected = createHash('sha256').update(JSON.stringify([schema, value]), 'utf8').digest('hex');
+  assert.equal(fixtureFingerprint(schema, value), expected);
 });
 
 test('baseline detects changed fixture inputs even when every decision and ID agrees', () => {

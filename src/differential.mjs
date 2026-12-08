@@ -30,6 +30,7 @@ function installedPackageVersion(entrypoint, name) {
 
 function validateCases(cases) {
   if (!Array.isArray(cases)) throw new Error('Fixture file must be an array');
+  if (cases.length === 0) throw new Error('Fixture suite must include at least one fixture');
   const ids = new Set();
   for (const item of cases) {
     if (!Array.isArray(item) || item.length !== 3) throw new Error('Each fixture must be [id, schema, value]');
