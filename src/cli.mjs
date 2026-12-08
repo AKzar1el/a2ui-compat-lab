@@ -43,6 +43,38 @@ function parseArgs(argv) {
 }
 
 const MAX_COMPARISON_BYTES = 8 * 1024 * 1024;
+const MAX_COMPARISON_DEPTH = 256;
+
+// JSON.parse validates syntax but silently overwrites duplicate members.
+// Inspect the validated text so escaped-equivalent names are compared within
+// their own object, while braces and colons inside strings remain inert.
+function assertUniqueJsonMembers(contents) {
+  const containers = [];
+  for (let i = 0; i < contents.length; i++) {
+    const char = contents[i];
+    if (char === '{' || char === '[') {
+      if (containers.length >= MAX_COMPARISON_DEPTH)
+        throw new SyntaxError('Comparison JSON exceeds 256 nesting levels; input contents omitted');
+      containers.push(char === '{' ? new Set() : null);
+    } else if (char === '}' || char === ']') {
+      containers.pop();
+    } else if (char === '"') {
+      const start = i++;
+      while (contents[i] !== '"') {
+        if (contents[i] === '\\') i++;
+        i++;
+      }
+      let next = i + 1;
+      while (next < contents.length && ' \t\r\n'.includes(contents[next])) next++;
+      if (contents[next] !== ':') continue;
+      const keys = containers[containers.length - 1];
+      const key = JSON.parse(contents.slice(start, i + 1));
+      if (keys.has(key))
+        throw new SyntaxError('Comparison JSON contains duplicate object members; input contents omitted');
+      keys.add(key);
+    }
+  }
+}
 
 // User-provided scan artifacts may be confidential; Node JSON errors can quote
 // their contents, and unrestricted reads can exhaust memory before validation.
@@ -83,11 +115,14 @@ function readComparisonReport(path) {
   } catch {
     throw new SyntaxError('Comparison JSON contains invalid UTF-8; input contents omitted');
   }
+  let report;
   try {
-    return {report: JSON.parse(contents), sha256: createHash('sha256').update(bytes).digest('hex')};
+    report = JSON.parse(contents);
   } catch {
     throw new SyntaxError('Comparison JSON is invalid; input contents omitted');
   }
+  assertUniqueJsonMembers(contents);
+  return {report, sha256: createHash('sha256').update(bytes).digest('hex')};
 }
 
 
