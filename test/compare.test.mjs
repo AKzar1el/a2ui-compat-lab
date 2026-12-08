@@ -112,6 +112,38 @@ test('malformed, contradictory and duplicate reports fail closed', () => {
   assert.throws(() => compareScans({...valid, reportVersion: 2}, valid), /version-1/);
 });
 
+test('comparison rejects ambiguous fixture identifiers without normalizing evidence', () => {
+  const valid = scan([['meaningful fixture name', false, true]]);
+  assert.equal(compareScans(valid, structuredClone(valid)).ok, true);
+  for (const id of ['', '   ', ' leading', 'trailing ', '\nline', 'tab\t', '\u00a0name', 'name\u2029']) {
+    const invalid = scan([[id, false, true]]);
+    assert.throws(() => compareScans(invalid, valid), /malformed or duplicate fixture/);
+    assert.throws(() => compareScans(valid, invalid), /malformed or duplicate fixture/);
+    assert.throws(() => compareScans(invalid, invalid), /malformed or duplicate fixture/);
+  }
+});
+
+test('saved scan comparison rejects malformed fixture identities before writing evidence', () => {
+  const root = mkdtempSync(join(tmpdir(), 'a2ui-compare-fixture-id-'));
+  const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
+  try {
+    const input = join(root, 'input.json'), output = join(root, 'comparison.json');
+    const original = JSON.stringify(scan([[' PRIVATE-FIXTURE-MARKER ', false, true]]));
+    writeFileSync(input, original);
+    const run = spawnSync(process.execPath,
+      [cli, 'compare', '--before', input, '--after', input, '--strict', '--json', '--out', output],
+      {encoding: 'utf8', timeout: 20000});
+    assert.equal(run.status, 2, run.stderr);
+    assert.equal(run.stdout, '');
+    assert.match(run.stderr, /malformed or duplicate fixture/);
+    assert.doesNotMatch(run.stderr, /PRIVATE-FIXTURE-MARKER/);
+    assert.throws(() => readFileSync(output), {code: 'ENOENT'});
+    assert.equal(readFileSync(input, 'utf8'), original);
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
 test('scan comparison rejects empty implementation provenance rather than false-green parity', () => {
   const valid = scan([['stable', true, true]]);
   for (const field of ['webCore', 'reference']) {

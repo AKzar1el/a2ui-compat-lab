@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import {Catalog} from '@a2ui/web_core/catalog';
-import {validateScan} from './compare.mjs';
+import {isFixtureId, validateScan} from './compare.mjs';
 import {fixtureFingerprint} from './fixture-fingerprint.mjs';
 
 const fixturesPath = new URL('../fixtures/catalog-cases.json', import.meta.url);
@@ -28,16 +28,20 @@ function installedPackageVersion(entrypoint, name) {
   throw new Error('Cannot identify the installed ' + name + ' version');
 }
 
-export function getCases() {
-  const cases = JSON.parse(readFileSync(fixturesPath, 'utf8'));
+function validateCases(cases) {
   if (!Array.isArray(cases)) throw new Error('Fixture file must be an array');
   const ids = new Set();
   for (const item of cases) {
     if (!Array.isArray(item) || item.length !== 3) throw new Error('Each fixture must be [id, schema, value]');
-    if (typeof item[0] !== 'string' || ids.has(item[0])) throw new Error('Fixture names must be unique strings');
+    if (!isFixtureId(item[0]) || ids.has(item[0]))
+      throw new Error('Fixture names must be unique, nonempty strings without surrounding whitespace');
     ids.add(item[0]);
   }
   return cases;
+}
+
+export function getCases() {
+  return validateCases(JSON.parse(readFileSync(fixturesPath, 'utf8')));
 }
 
 export function getBaseline() {
@@ -53,6 +57,7 @@ function categoryFor(baseline) {
 }
 
 export function evaluate(cases = getCases()) {
+  validateCases(cases);
   // Explicitly disable format assertions: Draft 2020-12 treats this as an optional vocabulary.
   const ajv = new Ajv2020({strict: false, validateFormats: false, allErrors: true, removeAdditional: false, coerceTypes: false, useDefaults: false});
   const classify = categoryFor(getBaseline());
