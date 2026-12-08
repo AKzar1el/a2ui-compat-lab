@@ -1,10 +1,10 @@
 import {readFileSync, existsSync} from 'node:fs';
-import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import {Catalog} from '@a2ui/web_core/catalog';
 import {validateScan} from './compare.mjs';
+import {fixtureFingerprint} from './fixture-fingerprint.mjs';
 
 const fixturesPath = new URL('../fixtures/catalog-cases.json', import.meta.url);
 const baselinePath = new URL('../baselines/expected.json', import.meta.url);
@@ -50,11 +50,6 @@ function categoryFor(baseline) {
   const formatDependent = new Set(baseline.formatDependentExcluded);
   return id => known.has(id) ? 'reported-upstream' : additional.has(id) ? 'additional' :
     formatDependent.has(id) ? 'format-opt-in' : 'control';
-}
-
-function fixtureFingerprint(schema, value) {
-  // Hash the JSON inputs before validation; preserve property and array order.
-  return createHash('sha256').update(JSON.stringify([schema, value]), 'utf8').digest('hex');
 }
 
 export function evaluate(cases = getCases()) {
