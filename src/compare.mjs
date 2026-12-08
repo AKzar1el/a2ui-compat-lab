@@ -1,5 +1,9 @@
 const scanCategories = new Set(['reported-upstream', 'additional', 'format-opt-in', 'control']);
 
+export function isFixtureId(value) {
+  return typeof value === 'string' && value.length > 0 && value === value.trim();
+}
+
 function validateCategories(rows, label) {
   for (const row of rows.values()) {
     // Older version-1 reports may omit category; supplied labels must be valid.
@@ -80,7 +84,7 @@ export function validateScan(report, label) {
     throw new Error(label + ' scan must include at least one fixture');
   const rows = new Map();
   for (const row of report.rows) {
-    if (!row || typeof row.id !== 'string' || !row.id || rows.has(row.id) ||
+    if (!row || !isFixtureId(row.id) || rows.has(row.id) ||
         typeof row.referenceValid !== 'boolean' || typeof row.webCoreValid !== 'boolean' ||
         typeof row.divergent !== 'boolean' || row.divergent !== (row.referenceValid !== row.webCoreValid))
       throw new Error(label + ' contains a malformed or duplicate fixture');

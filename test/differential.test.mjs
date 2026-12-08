@@ -41,6 +41,16 @@ test('reordering fixtures does not change divergence classification', () => {
   assert.equal(checkBaseline(reversed).ok, true);
 });
 
+test('scan producer rejects ambiguous and duplicate custom fixture identities before evaluation', () => {
+  const [, schema, value] = getCases()[0];
+  for (const id of ['', '  ', ' leading', 'trailing ', '\nline', 'tab\t', '\u00a0name', 'name\u2029']) {
+    assert.throws(() => evaluate([[id, schema, value]]), /Fixture names must be unique/);
+  }
+  assert.throws(() => evaluate([['same', schema, value], ['same', schema, value]]), /Fixture names must be unique/);
+  const custom = evaluate([['meaningful fixture name', schema, value]]);
+  assert.equal(custom.rows[0].id, 'meaningful fixture name');
+});
+
 test('baseline detects changed fixture inputs even when every decision and ID agrees', () => {
   const cases = getCases();
   const id = 'new_format_email';
