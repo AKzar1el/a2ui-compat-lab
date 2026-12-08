@@ -48,8 +48,9 @@ export function compareScans(before, after) {
   return {
     reportVersion: 1,
     kind: 'scan-comparison',
-    before: before.implementations,
-    after: after.implementations,
+    // Export only the fields validated and compared above, not arbitrary input metadata.
+    before: {webCore: before.implementations.webCore, reference: before.implementations.reference},
+    after: {webCore: after.implementations.webCore, reference: after.implementations.reference},
     comparedFixtures: ids.length - addedFixtures.length - removedFixtures.length,
     stableControls,
     resolved,

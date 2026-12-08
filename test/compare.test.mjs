@@ -126,6 +126,43 @@ test('scan comparison rejects empty implementation provenance rather than false-
   assert.equal(compareScans(valid, structuredClone(valid)).ok, true);
 });
 
+test('comparison exports only validated implementation provenance, not caller metadata', () => {
+  const before = scan([['stable', true, true]]);
+  const after = structuredClone(before);
+  before.implementations.localDiagnostics = {note: 'PRIVATE-BEFORE-METADATA'};
+  after.implementations.localDiagnostics = {note: 'PRIVATE-AFTER-METADATA'};
+  const result = compareScans(before, after);
+  assert.equal(result.ok, true);
+  const expected = {webCore: '0.15.0', reference: 'Ajv format assertions off'};
+  assert.deepEqual(result.before, expected);
+  assert.deepEqual(result.after, expected);
+  before.implementations.webCore = '0.16.0';
+  assert.deepEqual(result.before, expected);
+});
+
+test('saved scan comparison does not republish unknown provenance metadata', () => {
+  const root = mkdtempSync(join(tmpdir(), 'a2ui-compare-provenance-'));
+  const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
+  try {
+    const report = scan([['stable', true, true]]);
+    report.implementations.localDiagnostics = {note: 'PRIVATE-DIAGNOSTIC-MARKER'};
+    const input = join(root, 'input.json'), output = join(root, 'comparison.json');
+    const original = JSON.stringify(report);
+    writeFileSync(input, original);
+    const run = spawnSync(process.execPath,
+      [cli, 'compare', '--before', input, '--after', input, '--strict', '--json', '--out', output],
+      {encoding: 'utf8', timeout: 20000});
+    assert.equal(run.status, 0, run.stderr);
+    assert.doesNotMatch(run.stdout, /PRIVATE-DIAGNOSTIC-MARKER|localDiagnostics/);
+    assert.doesNotMatch(readFileSync(output, 'utf8'), /PRIVATE-DIAGNOSTIC-MARKER|localDiagnostics/);
+    assert.deepEqual(JSON.parse(run.stdout).before,
+      {webCore: '0.15.0', reference: 'Ajv format assertions off'});
+    assert.equal(readFileSync(input, 'utf8'), original);
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
 test('changing the reference validator configuration is not silently treated as parity', () => {
   const before = scan([['a', true, true]]);
   const after = structuredClone(before);
