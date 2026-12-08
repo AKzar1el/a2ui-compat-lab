@@ -155,3 +155,21 @@ test('baseline detects fixture category drift even with unchanged decisions and 
   assert.deepEqual(result.resolvedSinceBaseline, []);
   assert.deepEqual(check.categoryMismatches, []);
 });
+
+test('baseline rejects ambiguous or unknown fixture category declarations', () => {
+  const baseline = getBaseline();
+  const formatId = baseline.formatDependentExcluded[0];
+  const reportedId = baseline.knownUpstreamDisagreements[0];
+  for (const formatDependentExcluded of [
+    [...baseline.formatDependentExcluded, formatId],
+    [...baseline.formatDependentExcluded, reportedId],
+    [...baseline.formatDependentExcluded, 'nonexistent_fixture'],
+    [...baseline.formatDependentExcluded, ' invalid_id'],
+    formatId,
+    null,
+  ]) {
+    assert.throws(() => checkBaseline(report, {...baseline, formatDependentExcluded}),
+      /Invalid baseline fixture category/);
+  }
+  assert.equal(checkBaseline(report, baseline).ok, true);
+});

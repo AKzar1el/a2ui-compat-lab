@@ -49,19 +49,29 @@ export function getBaseline() {
   return JSON.parse(readFileSync(baselinePath, 'utf8'));
 }
 
-function categoryFor(baseline) {
-  const known = new Set(baseline.knownUpstreamDisagreements);
-  const additional = new Set(baseline.additionalDisagreements);
-  const formatDependent = new Set(baseline.formatDependentExcluded);
-  return id => known.has(id) ? 'reported-upstream' : additional.has(id) ? 'additional' :
-    formatDependent.has(id) ? 'format-opt-in' : 'control';
+function categoryFor(baseline, fixtureIds) {
+  const categories = new Map();
+  for (const [field, category] of [
+    ['knownUpstreamDisagreements', 'reported-upstream'],
+    ['additionalDisagreements', 'additional'],
+    ['formatDependentExcluded', 'format-opt-in'],
+  ]) {
+    const ids = baseline?.[field];
+    if (!Array.isArray(ids)) throw new Error('Invalid baseline fixture category: ' + field);
+    for (const id of ids) {
+      if (!isFixtureId(id) || !fixtureIds.has(id) || categories.has(id))
+        throw new Error('Invalid baseline fixture category: ' + field);
+      categories.set(id, category);
+    }
+  }
+  return id => categories.get(id) ?? 'control';
 }
 
 export function evaluate(cases = getCases()) {
   validateCases(cases);
   // Explicitly disable format assertions: Draft 2020-12 treats this as an optional vocabulary.
   const ajv = new Ajv2020({strict: false, validateFormats: false, allErrors: true, removeAdditional: false, coerceTypes: false, useDefaults: false});
-  const classify = categoryFor(getBaseline());
+  const classify = categoryFor(getBaseline(), new Set(getCases().map(([id]) => id)));
   const rows = [];
   for (const [id, schema, value] of cases) {
     const fixtureSha256 = fixtureFingerprint(schema, value);
@@ -104,7 +114,7 @@ export function checkBaseline(report, baseline = getBaseline()) {
     [id, fixtureFingerprint(schema, value)]));
   const missingFixtures = [...expectedFixtures.keys()].filter(id => !rows.has(id)).sort();
   const unexpectedFixtures = [...rows.keys()].filter(id => !expectedFixtures.has(id)).sort();
-  const classify = categoryFor(baseline);
+  const classify = categoryFor(baseline, expectedFixtures);
   const categoryMismatches = [...expectedFixtures.keys()].filter(id => rows.has(id) &&
     rows.get(id).category !== classify(id)).sort();
   const fixtureDefinitionMismatches = [...expectedFixtures.keys()].filter(id => rows.has(id) &&
