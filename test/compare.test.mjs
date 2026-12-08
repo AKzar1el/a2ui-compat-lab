@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -316,4 +317,30 @@ test('scan comparison rejects empty fixture reports instead of false-green parit
   assert.throws(() => compareScans(empty, valid), /at least one fixture/);
   assert.throws(() => compareScans(valid, empty), /at least one fixture/);
   assert.equal(compareScans(valid, structuredClone(valid)).ok, true);
+});
+
+test('comparison binds both source byte streams without treating formatting as drift', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-compare-provenance-'));
+  const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
+  try {
+    const before = join(dir, 'before.json'), after = join(dir, 'after.json');
+    const output = join(dir, 'comparison.json');
+    const scanBytes = Buffer.from(JSON.stringify(scan([['one', true, true]])));
+    const formatted = Buffer.alloc(8 * 1024 * 1024, 0x20);
+    scanBytes.copy(formatted);
+    writeFileSync(before, scanBytes);
+    writeFileSync(after, formatted);
+    const result = spawnSync(process.execPath,
+      [cli, 'compare', '--before', before, '--after', after, '--strict', '--json', '--out', output],
+      {encoding: 'utf8', timeout: 20000});
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.ok, true);
+    assert.equal(report.beforeScanSha256, createHash('sha256').update(scanBytes).digest('hex'));
+    assert.equal(report.afterScanSha256, createHash('sha256').update(formatted).digest('hex'));
+    assert.notEqual(report.beforeScanSha256, report.afterScanSha256);
+    assert.deepEqual(JSON.parse(readFileSync(output, 'utf8')), report);
+    assert.deepEqual(readFileSync(before), scanBytes);
+    assert.deepEqual(readFileSync(after), formatted);
+  } finally { rmSync(dir, {recursive: true, force: true}); }
 });

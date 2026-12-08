@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {closeSync, constants, fstatSync, mkdirSync, openSync, readSync, statSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {dirname, resolve} from 'node:path';
 import {inspectInstallation} from './doctor.mjs';
 import {compareScans} from './compare.mjs';
@@ -47,12 +48,30 @@ const MAX_COMPARISON_BYTES = 8 * 1024 * 1024;
 // their contents, and unrestricted reads can exhaust memory before validation.
 function readComparisonReport(path) {
   let bytes;
-  try {
-    const target = resolve(path);
-    const stat = statSync(target);
+  const checkSize = stat => {
     if (!stat.isFile() || stat.size < 1 || stat.size > MAX_COMPARISON_BYTES)
       throw new RangeError('Comparison report must be a regular JSON file of 1 byte to 8 MiB');
-    bytes = readFileSync(target);
+  };
+  try {
+    const target = resolve(path);
+    checkSize(statSync(target));
+    const fd = openSync(target, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      checkSize(fstatSync(fd));
+      // Bound the actual read even if the file grows after the metadata check.
+      const buffer = Buffer.alloc(MAX_COMPARISON_BYTES + 1);
+      let total = 0;
+      while (total < buffer.length) {
+        const count = readSync(fd, buffer, total, buffer.length - total, null);
+        if (count === 0) break;
+        total += count;
+      }
+      if (total < 1 || total > MAX_COMPARISON_BYTES)
+        throw new RangeError('Comparison report must be a regular JSON file of 1 byte to 8 MiB');
+      bytes = buffer.subarray(0, total);
+    } finally {
+      closeSync(fd);
+    }
   } catch (error) {
     if (error instanceof RangeError) throw error;
     throw new Error('Cannot read comparison report; path omitted');
@@ -65,7 +84,7 @@ function readComparisonReport(path) {
     throw new SyntaxError('Comparison JSON contains invalid UTF-8; input contents omitted');
   }
   try {
-    return JSON.parse(contents);
+    return {report: JSON.parse(contents), sha256: createHash('sha256').update(bytes).digest('hex')};
   } catch {
     throw new SyntaxError('Comparison JSON is invalid; input contents omitted');
   }
@@ -103,8 +122,13 @@ async function main() {
     const {probeAllReleases} = await import('./releases.mjs');
     report = probeAllReleases();
   } else if (args.verb === 'compare') {
-    report = compareScans(readComparisonReport(args.before),
-      readComparisonReport(args.after));
+    const before = readComparisonReport(args.before);
+    const after = readComparisonReport(args.after);
+    report = {
+      ...compareScans(before.report, after.report),
+      beforeScanSha256: before.sha256,
+      afterScanSha256: after.sha256,
+    };
   } else {
     report = inspectInstallation();
   }
