@@ -1,6 +1,7 @@
 """Offline regression tests using the real pinned TypeScript and Python SDKs."""
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -36,6 +37,24 @@ class PythonParityEvidenceTest(unittest.TestCase):
         self.assertEqual(result["cases"], 25)
         self.assertEqual(len(result["crossSdkDisagreements"]), 9)
         self.assertEqual(result["pythonCoreVersion"], "0.5.0")
+
+    def test_report_records_exact_source_scan_and_fixture_provenance(self):
+        path = Path(self.temp.name) / "source-provenance.json"
+        raw = json.dumps(self.valid).encode("utf-8")
+        path.write_bytes(raw)
+        first = run(path)
+        self.assertEqual(first["sourceScanSha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(first["webCoreVersion"], self.valid["implementations"]["webCore"])
+        self.assertEqual(first["referenceImplementation"], self.valid["implementations"]["reference"])
+        self.assertEqual({row["id"]: row["fixtureSha256"] for row in first["rows"]},
+                         {row["id"]: row["fixtureSha256"] for row in self.valid["rows"]})
+        reformatted = raw + b"\n"
+        path.write_bytes(reformatted)
+        second = run(path)
+        self.assertEqual(second["sourceScanSha256"], hashlib.sha256(reformatted).hexdigest())
+        self.assertNotEqual(first["sourceScanSha256"], second["sourceScanSha256"])
+        self.assertEqual(first["rows"], second["rows"])
+        self.assertTrue(second["baselineMatches"])
 
     def test_duplicate_unexpected_and_missing_fixture_ids_are_rejected(self):
         for kind in ("duplicate", "unexpected", "missing"):

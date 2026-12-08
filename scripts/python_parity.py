@@ -5,6 +5,7 @@ Requires a2ui-core==0.5.0. This does not mock or reimplement either SDK.
 from __future__ import annotations
 
 import argparse
+import hashlib
 from importlib.metadata import version
 import json
 import os
@@ -39,7 +40,7 @@ def unique_json_object(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
-def read_scan_report(path: Path) -> dict:
+def read_scan_report(path: Path) -> tuple[dict, str]:
     # Match the saved-scan comparison limit and never expose private paths or JSON in CLI errors.
     try:
         info = path.stat()
@@ -64,8 +65,10 @@ def read_scan_report(path: Path) -> dict:
     except UnicodeDecodeError:
         raise ParityEvidenceError("TypeScript scan JSON contains invalid UTF-8; input contents omitted") from None
     try:
-        return json.loads(contents, parse_constant=reject_non_json_constant,
-                          object_pairs_hook=unique_json_object)
+        report = json.loads(contents, parse_constant=reject_non_json_constant,
+                            object_pairs_hook=unique_json_object)
+        # Hash the same bounded bytes that were parsed, not a second file read.
+        return report, hashlib.sha256(data).hexdigest()
     except (ValueError, RecursionError):
         raise ParityEvidenceError("TypeScript scan JSON is invalid; input contents omitted") from None
 
@@ -157,7 +160,7 @@ def run(ts_report_path: Path) -> dict:
     python_version = version("a2ui-core")
     if python_version != baseline["pythonCoreVersion"]:
         raise ParityEvidenceError("Installed Python A2UI Core version does not match the baseline")
-    ts = read_scan_report(ts_report_path)
+    ts, source_sha256 = read_scan_report(ts_report_path)
     fingerprints = local_fixture_fingerprints(base, fixture_text)
     ts_by_id = validate_ts_report(ts, cases, baseline, manifest["dependencies"]["ajv"], fingerprints)
     results = []
@@ -173,6 +176,7 @@ def run(ts_report_path: Path) -> dict:
         row = ts_by_id[id_]
         results.append({
             "id": id_,
+            "fixtureSha256": row["fixtureSha256"],
             "pythonCoreValid": python_valid,
             "webCoreValid": row["webCoreValid"],
             "referenceValid": row["referenceValid"],
@@ -185,7 +189,10 @@ def run(ts_report_path: Path) -> dict:
     ok = len(results) == baseline["cases"] and diff_ids == expected and not ref_mismatches
     return {
         "reportVersion": 1,
+        "sourceScanSha256": source_sha256,
         "pythonCoreVersion": python_version,
+        "webCoreVersion": ts["implementations"]["webCore"],
+        "referenceImplementation": ts["implementations"]["reference"],
         "cases": len(results),
         "crossSdkDisagreements": diff_ids,
         "pythonReferenceMismatches": ref_mismatches,
