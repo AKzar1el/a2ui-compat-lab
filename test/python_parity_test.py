@@ -154,6 +154,31 @@ class PythonParityEvidenceTest(unittest.TestCase):
         path.write_bytes(raw + b" " * (8 * 1024 * 1024 - len(raw)))
         self.assertTrue(run(path)["baselineMatches"])
 
+    def test_cli_rejects_duplicate_json_members_even_when_last_value_is_valid(self):
+        root = Path(__file__).resolve().parent.parent
+        raw = json.dumps(self.valid)
+        path = Path(self.temp.name) / "PRIVATE_SCAN_DUPLICATES.json"
+        for label, candidate in (
+            ("root", '{"reportVersion": 0, ' + raw[1:]),
+            ("nested", raw.replace('"webCore":', '"webCore": "PRIVATE_SCAN_VALUE", "webCore":', 1)),
+            ("escaped", raw.replace('"webCore":', r'"web\u0043ore": "PRIVATE_SCAN_VALUE", "webCore":', 1)),
+            ("identical", '{"reportVersion": 1, ' + raw[1:]),
+        ):
+            with self.subTest(case=label):
+                self.assertNotEqual(candidate, raw)
+                output = Path(self.temp.name) / f"duplicate-output-{label}.json"
+                path.write_text(candidate, encoding="utf-8")
+                result = subprocess.run(
+                    [sys.executable, str(root / "scripts" / "python_parity.py"),
+                     "--ts", str(path), "--out", str(output)],
+                    cwd=root, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("JSON is invalid", result.stderr)
+                self.assertNotIn("PRIVATE_SCAN_", result.stderr)
+                self.assertFalse(output.exists())
+
     def test_cli_output_never_overwrites_or_leaks_paths(self):
         root = Path(__file__).resolve().parent.parent
         private = Path(self.temp.name) / "PRIVATE_OUTPUT_PATH"

@@ -30,6 +30,15 @@ def reject_non_json_constant(_value: str) -> None:
     raise ValueError("Non-JSON numeric constant")
 
 
+def unique_json_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object member")
+        result[key] = value
+    return result
+
+
 def read_scan_report(path: Path) -> dict:
     # Match the saved-scan comparison limit and never expose private paths or JSON in CLI errors.
     try:
@@ -55,7 +64,8 @@ def read_scan_report(path: Path) -> dict:
     except UnicodeDecodeError:
         raise ParityEvidenceError("TypeScript scan JSON contains invalid UTF-8; input contents omitted") from None
     try:
-        return json.loads(contents, parse_constant=reject_non_json_constant)
+        return json.loads(contents, parse_constant=reject_non_json_constant,
+                          object_pairs_hook=unique_json_object)
     except (ValueError, RecursionError):
         raise ParityEvidenceError("TypeScript scan JSON is invalid; input contents omitted") from None
 
