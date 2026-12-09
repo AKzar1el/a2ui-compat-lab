@@ -4,6 +4,7 @@ import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {parseJsonLines, parseJsonLinesBytes, replayV09} from './replay.mjs';
 import {installedWebCoreLabel} from './implementation-provenance.mjs';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024;
@@ -150,12 +151,14 @@ function redactCaptureError(stage, run) {
 /** Accept the public CopilotKit Python helper's explicit a2ui_operations wrapper.
  * No transport/network calls; raw producer values are never emitted in summary mode. */
 function decodeCopilotKitOperations(raw) {
-  let container;
+  let contents, container;
   try {
-    container = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(raw));
+    contents = new TextDecoder('utf-8', {fatal: true}).decode(raw);
+    container = JSON.parse(contents);
   } catch {
     throw new SyntaxError('Capture CopilotKit wrapper is not valid UTF-8 or JSON; input omitted');
   }
+  assertUniqueJsonMembers(contents, 'Capture JSON');
   if (!container || typeof container !== 'object' || Array.isArray(container) ||
       Object.keys(container).length !== 1 || !Array.isArray(container.a2ui_operations) ||
       container.a2ui_operations.length === 0 ||

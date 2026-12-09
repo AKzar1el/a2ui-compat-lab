@@ -1,5 +1,12 @@
 import {ComponentContext, GenericBinder, MessageProcessor} from '@a2ui/web_core/v0_9';
 import {basicCatalog} from '@a2ui/web_core/v0_9/basic_catalog';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
+
+function parseReplayFrame(raw) {
+  const parsed = JSON.parse(raw);
+  assertUniqueJsonMembers(raw, 'Replay JSON');
+  return parsed;
+}
 
 /** Bounded text JSONL parser used to fuzz chunk boundaries without a live agent. */
 export function parseJsonLines(chunks, {maxLineBytes = 262144, maxMessages = 10000} = {}) {
@@ -27,7 +34,7 @@ export function parseJsonLines(chunks, {maxLineBytes = 262144, maxMessages = 100
       const raw = carry.trim();
       if (raw) {
         if (messages.length >= maxMessages) throw new RangeError('JSONL message count exceeds limit');
-        messages.push(JSON.parse(raw));
+        messages.push(parseReplayFrame(raw));
       }
       carry = '';
       lineBytes = 0;
@@ -60,7 +67,7 @@ export function parseJsonLinesBytes(chunks, {maxLineBytes = 262144, maxMessages 
         line = [];
         if (raw) {
           if (messages.length >= maxMessages) throw new RangeError('JSONL message count exceeds limit');
-          messages.push(JSON.parse(raw));
+          messages.push(parseReplayFrame(raw));
         }
       } else {
         if (line.length >= maxLineBytes) throw new RangeError('JSONL message exceeds byte limit');
