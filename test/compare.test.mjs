@@ -144,10 +144,11 @@ test('saved scan comparison rejects malformed fixture identities before writing 
   }
 });
 
-test('scan comparison rejects empty implementation provenance rather than false-green parity', () => {
+test('scan comparison rejects ambiguous implementation provenance rather than false-green parity', () => {
   const valid = scan([['stable', true, true]]);
   for (const field of ['webCore', 'reference']) {
-    for (const value of ['', '   ']) {
+    for (const value of ['', '   ', ' leading', 'trailing ', 'sdk\nversion',
+      'sdk\tversion', 'sdk\u001b[0m', 'sdk\u202eversion', 'sdk\u2028version']) {
       const missing = structuredClone(valid);
       missing.implementations[field] = value;
       assert.throws(() => compareScans(missing, valid), /implementation provenance/);

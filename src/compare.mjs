@@ -4,6 +4,12 @@ export function isFixtureId(value) {
   return typeof value === 'string' && value.length > 0 && value === value.trim();
 }
 
+function isImplementationLabel(value) {
+  // Keep producer-supplied provenance exact and single-line, without hidden controls.
+  return typeof value === 'string' && value.length > 0 && value === value.trim() &&
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
+}
+
 function validateCategories(rows, label) {
   for (const row of rows.values()) {
     // Older version-1 reports may omit category; supplied labels must be valid.
@@ -75,10 +81,8 @@ export function compareScans(before, after) {
 
 export function validateScan(report, label) {
   if (!report || report.reportVersion !== 1 || !Array.isArray(report.rows) ||
-      !report.implementations || typeof report.implementations.webCore !== 'string' ||
-      typeof report.implementations.reference !== 'string' ||
-      !report.implementations.webCore.trim() ||
-      !report.implementations.reference.trim())
+      !report.implementations || !isImplementationLabel(report.implementations.webCore) ||
+      !isImplementationLabel(report.implementations.reference))
     throw new Error(label + ' must be a version-1 A2UI scan report with implementation provenance');
   if (report.rows.length === 0)
     throw new Error(label + ' scan must include at least one fixture');
