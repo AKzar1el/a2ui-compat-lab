@@ -283,7 +283,7 @@ node src/replay-file.mjs --input saved-copilotkit-result.json --input-format cop
 This opt-in format requires `--summary`, accepts only the exact top-level
 `a2ui_operations` array of v0.9 operation objects, and rejects unknown/mixed
 protocols, oversized inputs, duplicate JSON object members, nesting beyond 256
-levels in the wrapper, and invalid JSON. Chunk verification applies to
+levels in the wrapper, byte-order marks outside strings, and invalid JSON. Chunk verification applies to
 the in-memory normalized JSONL sequence, not to CopilotKit's outer transport
 framing. Only fixed operation labels and aggregate structure are exported;
 counts and chronology can still be sensitive. This tests a documented producer
@@ -303,6 +303,8 @@ This runs the published React 0.14.0 / web_core 0.14.0 renderer on loopback with
 external HTTP/WebSocket requests blocked, exercising one visible Button action.
 The wrapper is validated as exactly one `a2ui_operations` array containing
 1–100 v0.9 messages, with a 512 KiB total and 64 KiB normalized per-event limit.
+Both browser JSONL frames and CopilotKit wrappers reject duplicate object members,
+nesting beyond 256 levels, and byte-order marks outside strings before rendering.
 No unpacked JSONL file is written; evidence omits private UI values and IDs,
 but structural counts can still be sensitive. This does not run CopilotKit
 itself, certify third-party applications, or support A2UI v1.0.

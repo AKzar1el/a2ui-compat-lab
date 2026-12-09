@@ -16,6 +16,7 @@ import {testConsumerCiStarter} from './consumer-ci-regression.mjs';
 import {testMessageOnlyHistoryReplay} from './message-history-regression.mjs';
 import {testTemplateRowBrowserReplay} from './template-row-regression.mjs';
 import {testNestedTemplateRowBrowserReplay} from './nested-template-row-regression.mjs';
+import './browser-capture-input-regression.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolveBrowserEvidenceDir(root, process.argv.slice(2));

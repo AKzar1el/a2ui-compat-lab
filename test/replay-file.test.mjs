@@ -288,6 +288,23 @@ test('CopilotKit wrapper fails closed for malformed, mixed-generation or secret-
   assert.doesNotMatch(invalidUtf8.stderr, /PRIVATE_COPILOTKIT/);
 }));
 
+test('CopilotKit wrapper rejects a transport BOM but preserves Unicode inside strings', () => inTemp(dir => {
+  const input = join(dir, 'wrapper.json');
+  const output = join(dir, 'must-not-exist.json');
+  const payload = structuredClone(fixture);
+  payload[2].updateDataModel.value.title = 'PRIVATE_WRAPPER\ufeffVALUE';
+  const contents = JSON.stringify({a2ui_operations: payload});
+  const args = ['--input', input, '--input-format', 'copilotkit-operations', '--summary'];
+  writeFileSync(input, contents);
+  assert.equal(invoke(args).status, 0);
+  writeFileSync(input, '\ufeff' + contents);
+  const result = invoke([...args, '--verify-chunks', '--out', output]);
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stdout, '');
+  assert.equal(existsSync(output), false);
+  assert.doesNotMatch(result.stderr, /PRIVATE_WRAPPER/);
+}));
+
 test('capture CLI refuses duplicate JSON members before replay or normalization', () => inTemp(dir => {
   const input = join(dir, 'capture.json');
   const output = join(dir, 'must-not-exist.json');

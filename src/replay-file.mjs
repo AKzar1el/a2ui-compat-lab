@@ -153,7 +153,7 @@ function redactCaptureError(stage, run) {
 function decodeCopilotKitOperations(raw) {
   let contents, container;
   try {
-    contents = new TextDecoder('utf-8', {fatal: true}).decode(raw);
+    contents = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(raw);
     container = JSON.parse(contents);
   } catch {
     throw new SyntaxError('Capture CopilotKit wrapper is not valid UTF-8 or JSON; input omitted');

@@ -6,6 +6,7 @@ import {dirname, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {chromium} from '@playwright/test';
 import {createServer} from 'vite';
+import {assertUniqueJsonMembers} from '../../src/json-member-evidence.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'Usage: node scripts/browser-capture-replay.mjs --input PRIVATE.jsonl [--input-format jsonl|copilotkit-operations|websocket-frames|websocket-transcript] [--accept-v091] [--compat-copilotkit-basic-catalog] [--expect-client-action-frame PRIVATE.json] [--compare-client-data-model] [--click-single-button | --press-single-button-enter | --click-button-index N | --press-button-index-enter N] [--action-after-event-index N | --action-step EVENT:BUTTON:click|enter|space ... | --stop-after-event-index N] [--report-first-error] [--inspect-loading-placeholders | --reject-loading-placeholders] [--out NEW-REPORT.json]';
@@ -157,8 +158,13 @@ export function decodeBrowserCapture(raw, acceptV091 = false) {
   }
   let events;
   try {
-    const decoder = new TextDecoder('utf-8', {fatal: true});
-    events = lines.map(line => JSON.parse(decoder.decode(line)));
+    const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+    events = lines.map(line => {
+      const contents = decoder.decode(line);
+      const message = JSON.parse(contents);
+      assertUniqueJsonMembers(contents, 'Browser capture JSON');
+      return message;
+    });
   } catch {
     throw new Error('Invalid browser capture UTF-8 or JSONL');
   }
@@ -178,7 +184,9 @@ export function decodeCopilotKitBrowserCapture(raw, compatBasicCatalog = false) 
     throw new Error('Invalid CopilotKit browser capture size');
   let envelope;
   try {
-    envelope = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(raw));
+    const contents = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(raw);
+    envelope = JSON.parse(contents);
+    assertUniqueJsonMembers(contents, 'CopilotKit browser capture JSON');
   } catch {
     throw new Error('Invalid CopilotKit browser capture encoding or JSON');
   }
