@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.python_parity import run
+from scripts.python_parity import run, validate_ts_report
 
 
 class PythonParityEvidenceTest(unittest.TestCase):
@@ -118,6 +118,29 @@ class PythonParityEvidenceTest(unittest.TestCase):
         del candidate["rows"][0]["category"]
         with self.assertRaisesRegex(ValueError, "fixture category"):
             self.run_report(candidate)
+
+    def test_baseline_category_declarations_must_be_unambiguous(self):
+        root = Path(__file__).resolve().parent.parent
+        baseline = json.loads((root / "baselines" / "expected.json").read_text(encoding="utf-8"))
+        cases = json.loads((root / "fixtures" / "catalog-cases.json").read_text(encoding="utf-8"))
+        manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
+        fingerprints = {row["id"]: row["fixtureSha256"] for row in self.valid["rows"]}
+        field = "formatDependentExcluded"
+        excluded = baseline[field][0]
+        for invalid in (
+            [excluded, *baseline[field]],
+            [*baseline[field], baseline["knownUpstreamDisagreements"][0]],
+            [*baseline[field], "unknown-fixture"],
+            [*baseline[field], []],
+            [*baseline[field], " " + excluded],
+            excluded,
+            None,
+        ):
+            with self.subTest(declaration=invalid):
+                candidate = copy.deepcopy(baseline)
+                candidate[field] = invalid
+                with self.assertRaisesRegex(ValueError, "baseline fixture category"):
+                    validate_ts_report(self.valid, cases, candidate, manifest["dependencies"]["ajv"], fingerprints)
 
     def test_fixture_fingerprints_must_match_the_local_inputs(self):
         for kind in ("missing", "malformed", "changed", "swapped"):
