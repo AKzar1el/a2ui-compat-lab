@@ -767,6 +767,8 @@ Run `npm run replay:actions` to produce `out/action-replay.json`. Unlike the sta
 
 When comparing saved action reports, chunk trial evidence must contain distinct positive integer sizes and counts consistent with a single input length per trial series. Modern reports must include the UTF-8 byte trials, localized fixture digest and complete Unicode trace together. With two modern reports, the comparison refuses different localized fixture digests and detects Unicode-only state or action drift (including in strict mode). JSON results include a separate `unicodeComparison` with changed indices; text and Markdown include its status and counts. Older reports without all three Unicode fields remain comparable on the primary trace only, explicitly reported as Unicode not compared (`unicodeComparison: null`). This verifies internal consistency, not authenticity or execution of the recorded trials.
 
+Saved capture and action comparison inputs reject duplicate JSON object members (including escape-equivalent keys) and JSON nested beyond 256 levels, consistent with saved scan comparison. Invalid evidence exits with status 2 before emitting a comparison or creating an output artifact; the diagnostic omits input contents.
+
 ## Published React renderer browser regression
 
 ```bash
