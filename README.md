@@ -303,8 +303,9 @@ This runs the published React 0.14.0 / web_core 0.14.0 renderer on loopback with
 external HTTP/WebSocket requests blocked, exercising one visible Button action.
 The wrapper is validated as exactly one `a2ui_operations` array containing
 1–100 v0.9 messages, with a 512 KiB total and 64 KiB normalized per-event limit.
-Both browser JSONL frames and CopilotKit wrappers reject duplicate object members,
-nesting beyond 256 levels, and byte-order marks outside strings before rendering.
+Browser JSONL, CopilotKit wrappers, WebSocket server/transcript frames and standalone
+expected client action frames reject duplicate object members (including escaped-equivalent
+names), nesting beyond 256 levels, and byte-order marks outside strings before rendering.
 No unpacked JSONL file is written; evidence omits private UI values and IDs,
 but structural counts can still be sensitive. This does not run CopilotKit
 itself, certify third-party applications, or support A2UI v1.0.

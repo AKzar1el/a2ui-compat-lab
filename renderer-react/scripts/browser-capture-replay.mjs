@@ -220,7 +220,7 @@ export function decodeWebSocketBrowserCapture(raw, acceptV091 = false) {
       raw.length < 2 || raw.length > MAX_INPUT_BYTES || raw.at(-1) !== 10)
     throw new Error('Invalid A2UI WebSocket capture size or option');
   const messages = [];
-  const decoder = new TextDecoder('utf-8', {fatal: true});
+  const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
   let frameStart = 0;
   let frames = 0;
   for (let i = 0; i < raw.length; i++) {
@@ -229,7 +229,9 @@ export function decodeWebSocketBrowserCapture(raw, acceptV091 = false) {
       throw new Error('Invalid A2UI WebSocket capture frame limit');
     let frame;
     try {
-      frame = JSON.parse(decoder.decode(raw.subarray(frameStart, i)));
+      const contents = decoder.decode(raw.subarray(frameStart, i));
+      frame = JSON.parse(contents);
+      assertUniqueJsonMembers(contents, 'WebSocket capture JSON');
     } catch {
       throw new Error('Invalid A2UI WebSocket capture encoding or JSON');
     }
@@ -259,7 +261,7 @@ export function decodeWebSocketBrowserTranscript(raw, acceptV091 = false, includ
       !Buffer.isBuffer(raw) || raw.length < 2 ||
       raw.length > MAX_INPUT_BYTES || raw.at(-1) !== 10)
     throw new Error('Invalid A2UI WebSocket transcript size or options');
-  const decoder = new TextDecoder('utf-8', {fatal: true});
+  const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
   const serverFrames = [];
   const actionFrames = [];
   let frameStart = 0;
@@ -275,7 +277,9 @@ export function decodeWebSocketBrowserTranscript(raw, acceptV091 = false, includ
     frameStart = i + 1;
     let frame;
     try {
-      frame = JSON.parse(decoder.decode(line));
+      const contents = decoder.decode(line);
+      frame = JSON.parse(contents);
+      assertUniqueJsonMembers(contents, 'WebSocket transcript JSON');
     } catch {
       throw new Error('Invalid A2UI WebSocket transcript encoding or JSON');
     }
@@ -321,7 +325,9 @@ export function decodeExpectedClientActionFrame(raw, acceptV091 = false, include
     throw new Error('Invalid expected client action frame size');
   let frame;
   try {
-    frame = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(raw));
+    const contents = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(raw);
+    frame = JSON.parse(contents);
+    assertUniqueJsonMembers(contents, 'Client action frame JSON');
   } catch {
     throw new Error('Invalid expected client action frame encoding or JSON');
   }
