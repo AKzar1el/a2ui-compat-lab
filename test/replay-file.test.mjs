@@ -273,6 +273,27 @@ test('CopilotKit wrapper fails closed for malformed, mixed-generation or secret-
   assert.doesNotMatch(invalidUtf8.stderr, /PRIVATE_COPILOTKIT/);
 }));
 
+test('capture CLI refuses duplicate JSON members before replay or normalization', () => inTemp(dir => {
+  const input = join(dir, 'capture.json');
+  const output = join(dir, 'must-not-exist.json');
+  const ambiguous = JSON.stringify(fixture[0]).replace('"version":"v0.9"',
+    '"version":"PRIVATE_REPLAY_SENTINEL","\\u0076ersion":"v0.9"');
+  const frames = [ambiguous, ...fixture.slice(1).map(JSON.stringify)];
+  for (const [contents, args] of [
+    [frames.join('\n') + '\n', []],
+    ['{"a2ui_operations":[' + frames.join(',') + ']}', ['--input-format', 'copilotkit-operations']],
+    ['{"a2ui_operations":"PRIVATE_REPLAY_SENTINEL","a2ui_operations":' + JSON.stringify(fixture) + '}',
+      ['--input-format', 'copilotkit-operations']],
+  ]) {
+    writeFileSync(input, contents);
+    const run = invoke(['--input', input, ...args, '--summary', '--verify-chunks', '--out', output]);
+    assert.equal(run.status, 1, run.stderr);
+    assert.equal(run.stdout, '');
+    assert.equal(existsSync(output), false);
+    assert.doesNotMatch(run.stderr, /PRIVATE_REPLAY_SENTINEL/);
+  }
+}));
+
 test('CopilotKit producer format is explicitly opt-in and value-free', () => inTemp(dir => {
   const input = join(dir, 'wrapped.json');
   writeFileSync(input, JSON.stringify({a2ui_operations: fixture}));

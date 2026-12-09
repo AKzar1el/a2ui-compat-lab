@@ -38,6 +38,22 @@ test('incomplete and oversized JSONL messages fail closed', () => {
   assert.throws(() => parseJsonLines(['{"oversized":"' + 'a'.repeat(200) + '"}\n'], {maxLineBytes: 100}), /exceeds/);
 });
 
+test('text and byte JSONL parsers reject ambiguous object members and excessive depth', () => {
+  const invalid = [
+    ['{"version":"v1.0","version":"v0.9"}', /duplicate object members/],
+    ['{"data":{"secret":1,"\\u0073ecret":2}}', /duplicate object members/],
+    ['['.repeat(257) + '0' + ']'.repeat(257), /exceeds 256 nesting levels/],
+  ];
+  for (const [json, expected] of invalid) {
+    const line = json + '\n';
+    assert.throws(() => parseJsonLines(line.split('')), expected);
+    assert.throws(() => parseJsonLinesBytes([...Buffer.from(line)].map(byte => Uint8Array.of(byte))), expected);
+  }
+  const valid = '{"a":{"id":1},"b":{"id":2},"text":"{\\"id\\":0}"}\n';
+  assert.deepEqual(parseJsonLines(valid.split('')), [JSON.parse(valid)]);
+  assert.deepEqual(parseJsonLinesBytes([Buffer.from(valid)]), [JSON.parse(valid)]);
+});
+
 test('arbitrary UTF-8 byte boundaries preserve published A2UI SDK state and unicode', () => {
   const localized = structuredClone(messages);
   localized[2].updateDataModel.value = {title: 'Čebelica 🌍', body: 'こんにちは'};

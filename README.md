@@ -262,7 +262,9 @@ The summary records ordered step indices, fixed v0.9 message operation names
 at each step, and whether byte-chunk replay was verified. It excludes model values,
 surface/component identifiers, implementation labels and the input digest.
 The source capture remains local and the output refuses to overwrite existing
-evidence. Counts and event patterns can still be sensitive: inspect before
+evidence. Headless replay rejects duplicate JSON object members (including
+escaped-equivalent names) and JSON nesting beyond 256 levels in each input frame.
+Counts and event patterns can still be sensitive: inspect before
 sharing. This summary is not a complete SDK trace, browser test, cryptographic
 attestation or proof of anonymity. See [capture comparison guidance](docs/CAPTURE_REPORT_COMPARISON.md).
 
@@ -278,7 +280,8 @@ node src/replay-file.mjs --input saved-copilotkit-result.json --input-format cop
 
 This opt-in format requires `--summary`, accepts only the exact top-level
 `a2ui_operations` array of v0.9 operation objects, and rejects unknown/mixed
-protocols, oversized inputs and invalid JSON. Chunk verification applies to
+protocols, oversized inputs, duplicate JSON object members, nesting beyond 256
+levels in the wrapper, and invalid JSON. Chunk verification applies to
 the in-memory normalized JSONL sequence, not to CopilotKit's outer transport
 framing. Only fixed operation labels and aggregate structure are exported;
 counts and chronology can still be sensitive. This tests a documented producer
