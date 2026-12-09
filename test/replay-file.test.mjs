@@ -16,6 +16,21 @@ test('committed JSONL sample matches canonical lifecycle fixture exactly', () =>
   assert.deepEqual(sample.trimEnd().split('\n').map(JSON.parse), fixture);
 });
 
+test('capture CLI rejects a BOM or non-JSON whitespace without publishing evidence', () => inTemp(dir => {
+  const input = join(dir, 'capture.jsonl');
+  const output = join(dir, 'report.json');
+  for (const prefix of ['\ufeff', '\u00a0']) {
+    writeFileSync(input, Buffer.concat([Buffer.from(prefix), jsonl]));
+    for (const verify of [[], ['--verify-chunks']]) {
+      const result = invoke(['--input', input, '--out', output, ...verify]);
+      assert.equal(result.status, 1, result.stderr);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /input contents omitted/);
+      assert.equal(existsSync(output), false);
+    }
+  }
+}));
+
 function inTemp(run) {
   const dir = mkdtempSync(join(tmpdir(), 'a2ui-capture-'));
   try { run(dir); } finally { rmSync(dir, {recursive: true, force: true}); }

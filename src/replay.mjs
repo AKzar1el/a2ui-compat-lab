@@ -8,6 +8,9 @@ function parseReplayFrame(raw) {
   return parsed;
 }
 
+// JSON permits only space, tab and CR within a newline-delimited frame.
+const isBlankFrame = raw => /^[ \t\r]*$/.test(raw);
+
 /** Bounded text JSONL parser used to fuzz chunk boundaries without a live agent. */
 export function parseJsonLines(chunks, {maxLineBytes = 262144, maxMessages = 10000} = {}) {
   if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes < 1) throw new RangeError('Invalid line limit');
@@ -31,8 +34,8 @@ export function parseJsonLines(chunks, {maxLineBytes = 262144, maxMessages = 100
       carry += part;
       if (part.length) lastCodeUnit = part.charCodeAt(part.length - 1);
       if (newline < 0) break;
-      const raw = carry.trim();
-      if (raw) {
+      const raw = carry;
+      if (!isBlankFrame(raw)) {
         if (messages.length >= maxMessages) throw new RangeError('JSONL message count exceeds limit');
         messages.push(parseReplayFrame(raw));
       }
@@ -42,7 +45,7 @@ export function parseJsonLines(chunks, {maxLineBytes = 262144, maxMessages = 100
       start = newline + 1;
     }
   }
-  if (carry.trim()) throw new SyntaxError('Incomplete trailing JSONL message');
+  if (!isBlankFrame(carry)) throw new SyntaxError('Incomplete trailing JSONL message');
   return messages;
 }
 
@@ -54,18 +57,19 @@ export function parseJsonLines(chunks, {maxLineBytes = 262144, maxMessages = 100
 export function parseJsonLinesBytes(chunks, {maxLineBytes = 262144, maxMessages = 10000} = {}) {
   if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes < 1) throw new RangeError('Invalid line limit');
   if (!Number.isSafeInteger(maxMessages) || maxMessages < 1) throw new RangeError('Invalid message limit');
-  const decoder = new TextDecoder('utf-8', {fatal: true});
+  // Preserve BOMs so the JSON parser rejects them instead of silently removing them.
+  const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
   const messages = [];
   let line = [];
 
-  const decodeLine = () => decoder.decode(Uint8Array.from(line)).trim();
+  const decodeLine = () => decoder.decode(Uint8Array.from(line));
   for (const chunk of chunks) {
     if (!(chunk instanceof Uint8Array)) throw new TypeError('JSONL byte chunks must be Uint8Array or Buffer');
     for (const byte of chunk) {
       if (byte === 10) {
         const raw = decodeLine();
         line = [];
-        if (raw) {
+        if (!isBlankFrame(raw)) {
           if (messages.length >= maxMessages) throw new RangeError('JSONL message count exceeds limit');
           messages.push(parseReplayFrame(raw));
         }
@@ -75,7 +79,7 @@ export function parseJsonLinesBytes(chunks, {maxLineBytes = 262144, maxMessages 
       }
     }
   }
-  if (line.length && decodeLine()) throw new SyntaxError('Incomplete trailing JSONL message');
+  if (line.length && !isBlankFrame(decodeLine())) throw new SyntaxError('Incomplete trailing JSONL message');
   return messages;
 }
 
