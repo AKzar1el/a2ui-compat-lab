@@ -134,12 +134,19 @@ def validate_ts_report(ts: dict, cases: list, baseline: dict, ajv_version: str,
     if (fingerprints.keys() != expected_ids
             or any(row.get("fixtureSha256") != fingerprints[id_] for id_, row in by_id.items())):
         raise ParityEvidenceError("TypeScript scan fixture fingerprint does not match the local inputs")
-    # Match the strict TypeScript scan's category precedence.
+    # Match the strict TypeScript scan: categories must be disjoint and canonical.
     categories = {}
-    for key, category in (("formatDependentExcluded", "format-opt-in"),
+    for key, category in (("knownUpstreamDisagreements", "reported-upstream"),
                           ("additionalDisagreements", "additional"),
-                          ("knownUpstreamDisagreements", "reported-upstream")):
-        categories.update(dict.fromkeys(baseline[key], category))
+                          ("formatDependentExcluded", "format-opt-in")):
+        declared = baseline.get(key)
+        if not isinstance(declared, list):
+            raise ParityEvidenceError("Invalid baseline fixture category: " + key)
+        for id_ in declared:
+            if (not isinstance(id_, str) or not id_ or id_ != id_.strip()
+                    or id_ not in expected_ids or id_ in categories):
+                raise ParityEvidenceError("Invalid baseline fixture category: " + key)
+            categories[id_] = category
     if any(row.get("category") != categories.get(id_, "control") for id_, row in by_id.items()):
         raise ParityEvidenceError("TypeScript scan fixture category does not match the local baseline")
     observed = sorted(row["id"] for row in rows if row["divergent"])
