@@ -30,24 +30,12 @@ function validChunkTrials(trials, sizeKey) {
   return true;
 }
 
-function validated(report, label) {
-  const refuse = reason => { throw Error(label + ': ' + reason); };
-  if (!isObject(report) || report.schemaVersion !== 1 || report.protocol !== 'v0.9' ||
-      typeof report.implementation !== 'string' || !report.implementation ||
-      typeof report.fixtureSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(report.fixtureSha256) ||
-      !Number.isSafeInteger(report.steps) || report.steps < 1 || report.steps > 10000)
-    refuse('invalid v0.9 published SDK action replay report');
-  const t = report.trace;
+function validateTrace(t, steps, actionCount, refuse) {
   if (!isObject(t) || t.protocol !== 'v0.9' ||
-      !Array.isArray(t.snapshots) || t.snapshots.length !== report.steps ||
-      !Array.isArray(t.actions) || t.actions.length > report.steps ||
-      t.actions.some(action => !isCompleteAction(action)) ||
-      report.actionCount !== t.actions.length ||
-      report.allMatch !== true || !validChunkTrials(report.chunkTrials, 'chunkSize'))
-    refuse('incomplete or inconsistent action evidence');
-  // Legacy reports predate byte trials; when present, they must agree with allMatch.
-  if (Object.hasOwn(report, 'byteChunkTrials') &&
-      !validChunkTrials(report.byteChunkTrials, 'chunkSizeBytes'))
+      !Array.isArray(t.snapshots) || t.snapshots.length !== steps ||
+      !Array.isArray(t.actions) || t.actions.length > steps ||
+      !Array.from(t.actions).every(isCompleteAction) ||
+      actionCount !== t.actions.length)
     refuse('incomplete or inconsistent action evidence');
   let count = 0;
   for (const [i, s] of t.snapshots.entries()) {
@@ -71,7 +59,48 @@ function validated(report, label) {
     count = s.actionCount;
   }
   if (count !== t.actions.length) refuse('final action count disagrees with trace');
+}
+
+const isDigest = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+
+function validated(report, label) {
+  const refuse = reason => { throw Error(label + ': ' + reason); };
+  if (!isObject(report) || report.schemaVersion !== 1 || report.protocol !== 'v0.9' ||
+      typeof report.implementation !== 'string' || !report.implementation ||
+      !isDigest(report.fixtureSha256) ||
+      !Number.isSafeInteger(report.steps) || report.steps < 1 || report.steps > 10000)
+    refuse('invalid v0.9 published SDK action replay report');
+  if (report.allMatch !== true || !validChunkTrials(report.chunkTrials, 'chunkSize'))
+    refuse('incomplete or inconsistent action evidence');
+  validateTrace(report.trace, report.steps, report.actionCount, refuse);
+  // Byte trials use a separate localized fixture, not the original text fixture.
+  // Legacy reports lack all three fields; partial modern evidence is not comparable.
+  if (['byteChunkTrials', 'unicodeFixtureSha256', 'unicodeTrace'].some(key => Object.hasOwn(report, key))) {
+    if (!isDigest(report.unicodeFixtureSha256) ||
+        !validChunkTrials(report.byteChunkTrials, 'chunkSizeBytes'))
+      refuse('incomplete or inconsistent action evidence (Unicode fixture)');
+    validateTrace(report.unicodeTrace, report.steps, report.actionCount,
+      reason => refuse('Unicode fixture: ' + reason));
+  }
   return report;
+}
+
+function compareTraces(a, b) {
+  const differences = [];
+  for (let i = 0; i < a.snapshots.length; i++) {
+    const fields = FIELDS.filter(field =>
+      !isDeepStrictEqual(a.snapshots[i][field], b.snapshots[i][field]));
+    if (fields.length) differences.push({index: i, fields});
+  }
+  const changedActionIndices = [];
+  for (let i = 0; i < Math.max(a.actions.length, b.actions.length); i++)
+    if (!isDeepStrictEqual(a.actions[i], b.actions[i]))
+      changedActionIndices.push(i);
+  return {
+    differingSteps: differences.length, differences,
+    differingActions: changedActionIndices.length, changedActionIndices,
+    ok: differences.length === 0 && changedActionIndices.length === 0,
+  };
 }
 
 /** Compares complete actions including routing/context; exposes only changed indices. */
@@ -80,22 +109,18 @@ export function compareActionReports(before, after) {
   const b = validated(after, 'after');
   if (a.fixtureSha256 !== b.fixtureSha256 || a.steps !== b.steps)
     throw Error('Action reports were generated from different fixtures; comparison refused');
-  const differences = [];
-  for (let i = 0; i < a.steps; i++) {
-    const fields = FIELDS.filter(field =>
-      !isDeepStrictEqual(a.trace.snapshots[i][field], b.trace.snapshots[i][field]));
-    if (fields.length) differences.push({index: i, fields});
+  let unicodeComparison = null;
+  if (a.unicodeTrace && b.unicodeTrace) {
+    if (a.unicodeFixtureSha256 !== b.unicodeFixtureSha256)
+      throw Error('Action reports were generated from different Unicode fixtures; comparison refused');
+    unicodeComparison = compareTraces(a.unicodeTrace, b.unicodeTrace);
   }
-  const changedActionIndices = [];
-  for (let i = 0; i < Math.max(a.trace.actions.length, b.trace.actions.length); i++)
-    if (!isDeepStrictEqual(a.trace.actions[i], b.trace.actions[i]))
-      changedActionIndices.push(i);
+  const primary = compareTraces(a.trace, b.trace);
   return {
     schemaVersion: 1, kind: 'a2ui-action-observation-comparison', protocol: 'v0.9',
     fixtureSha256: a.fixtureSha256, steps: a.steps,
     beforeImplementation: safeImplementationLabel(a.implementation), afterImplementation: safeImplementationLabel(b.implementation),
-    differingSteps: differences.length, differences,
-    differingActions: changedActionIndices.length, changedActionIndices,
-    ok: differences.length === 0 && changedActionIndices.length === 0,
+    ...primary, unicodeComparison,
+    ok: primary.ok && (unicodeComparison === null || unicodeComparison.ok),
   };
 }
