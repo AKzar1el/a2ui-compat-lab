@@ -38,6 +38,17 @@ test('incomplete and oversized JSONL messages fail closed', () => {
   assert.throws(() => parseJsonLines(['{"oversized":"' + 'a'.repeat(200) + '"}\n'], {maxLineBytes: 100}), /exceeds/);
 });
 
+test('JSONL framing does not discard non-JSON whitespace or byte-order marks', () => {
+  for (const invalid of ['\u00a0{}\n', '{}\u2028\n', '\u000b\n', '\ufeff{}\n', '{}\n\ufeff{}\n', '{}\n\u00a0']) {
+    assert.throws(() => parseJsonLines(invalid.split('')), SyntaxError);
+    assert.throws(() => parseJsonLinesBytes([...Buffer.from(invalid)].map(byte => Uint8Array.of(byte))), SyntaxError);
+  }
+  const valid = ' \t\r\n\t{"label":"\u00a0\ufeff\u2028"} \r\n';
+  const expected = [{label: '\u00a0\ufeff\u2028'}];
+  assert.deepEqual(parseJsonLines(valid.split('')), expected);
+  assert.deepEqual(parseJsonLinesBytes([Buffer.from(valid)]), expected);
+});
+
 test('text and byte JSONL parsers reject ambiguous object members and excessive depth', () => {
   const invalid = [
     ['{"version":"v1.0","version":"v0.9"}', /duplicate object members/],

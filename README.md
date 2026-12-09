@@ -264,6 +264,8 @@ surface/component identifiers, implementation labels and the input digest.
 The source capture remains local and the output refuses to overwrite existing
 evidence. Headless replay rejects duplicate JSON object members (including
 escaped-equivalent names) and JSON nesting beyond 256 levels in each input frame.
+JSONL framing also rejects byte-order marks and non-JSON whitespace outside
+strings; ordinary space, tab, CRLF and blank lines remain supported.
 Counts and event patterns can still be sensitive: inspect before
 sharing. This summary is not a complete SDK trace, browser test, cryptographic
 attestation or proof of anonymity. See [capture comparison guidance](docs/CAPTURE_REPORT_COMPARISON.md).

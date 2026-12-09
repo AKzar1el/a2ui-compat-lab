@@ -198,7 +198,7 @@ function replayCapture(raw, {verifyChunks = false, summary = false, streamEffici
   if (start !== raw.length) throw new SyntaxError('Capture must end with a JSONL newline');
   if (frames === 0) throw new SyntaxError('Capture contains no JSONL frames');
   const text = redactCaptureError('UTF-8 decoding', () =>
-    new TextDecoder('utf-8', {fatal: true}).decode(raw));
+    new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(raw));
   const messages = redactCaptureError('JSONL parsing', () =>
     parseJsonLines([text], {maxLineBytes: MAX_LINE_BYTES}));
   if (!messages.length) throw new SyntaxError('Capture has no A2UI messages');
