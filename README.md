@@ -221,7 +221,7 @@ Saved scan comparison JSON includes `beforeScanSha256` and `afterScanSha256`, th
 
 Comparison exports only the two validated implementation provenance fields (`webCore` and `reference`) in its `before` and `after` objects. Both labels must be nonempty, single-line strings without surrounding whitespace, control characters or invisible Unicode formatting characters. Ambiguous labels are rejected rather than normalized, even when both reports contain the same malformed label. Unknown implementation metadata is neither copied into the comparison nor treated as decision drift; it still contributes to the source-byte digests. The documented fields themselves remain caller-supplied evidence, not authenticated or automatically anonymized values.
 
-Comparison rejects duplicate JSON object members (including escaped-equivalent names) at any depth and reports nested more than 256 container levels. Invalid inputs exit 2 without publishing a comparison or disclosing their contents. Identical member names in separate objects are allowed.
+Comparison rejects duplicate JSON object members (including escaped-equivalent names) at any depth, reports nested more than 256 container levels, and numbers that overflow the JavaScript finite range. Invalid inputs exit 2 without publishing a comparison or disclosing their contents. Identical member names in separate objects are allowed.
 
 Fixture identifiers must be unique, nonempty strings without surrounding whitespace. The scan producer and saved scan validator enforce the same rule; identifiers are rejected rather than silently trimmed or renamed. Internal characters remain unchanged for compatibility with existing reports; the human-readable comparison continues escaping unsafe display characters.
 
@@ -263,7 +263,9 @@ at each step, and whether byte-chunk replay was verified. It excludes model valu
 surface/component identifiers, implementation labels and the input digest.
 The source capture remains local and the output refuses to overwrite existing
 evidence. Headless replay rejects duplicate JSON object members (including
-escaped-equivalent names) and JSON nesting beyond 256 levels in each input frame.
+escaped-equivalent names), JSON nesting beyond 256 levels, and numbers that
+overflow to JavaScript infinities (which would otherwise serialize as null).
+This is not an arbitrary-precision numeric replay guarantee.
 JSONL framing also rejects byte-order marks and non-JSON whitespace outside
 strings; ordinary space, tab, CRLF and blank lines remain supported.
 Counts and event patterns can still be sensitive: inspect before
@@ -283,7 +285,8 @@ node src/replay-file.mjs --input saved-copilotkit-result.json --input-format cop
 This opt-in format requires `--summary`, accepts only the exact top-level
 `a2ui_operations` array of v0.9 operation objects, and rejects unknown/mixed
 protocols, oversized inputs, duplicate JSON object members, nesting beyond 256
-levels in the wrapper, byte-order marks outside strings, and invalid JSON. Chunk verification applies to
+levels in the wrapper, numbers outside the finite JavaScript range, byte-order
+marks outside strings, and invalid JSON. Chunk verification applies to
 the in-memory normalized JSONL sequence, not to CopilotKit's outer transport
 framing. Only fixed operation labels and aggregate structure are exported;
 counts and chronology can still be sensitive. This tests a documented producer
@@ -305,7 +308,7 @@ The wrapper is validated as exactly one `a2ui_operations` array containing
 1–100 v0.9 messages, with a 512 KiB total and 64 KiB normalized per-event limit.
 Browser JSONL, CopilotKit wrappers, WebSocket server/transcript frames and standalone
 expected client action frames reject duplicate object members (including escaped-equivalent
-names), nesting beyond 256 levels, and byte-order marks outside strings before rendering.
+names), nesting beyond 256 levels, numeric overflow to infinity, and byte-order marks outside strings before rendering.
 No unpacked JSONL file is written; evidence omits private UI values and IDs,
 but structural counts can still be sensitive. This does not run CopilotKit
 itself, certify third-party applications, or support A2UI v1.0.
@@ -775,7 +778,7 @@ Run `npm run replay:actions` to produce `out/action-replay.json`. Unlike the sta
 
 When comparing saved action reports, chunk trial evidence must contain distinct positive integer sizes and counts consistent with a single input length per trial series. Modern reports must include the UTF-8 byte trials, localized fixture digest and complete Unicode trace together. With two modern reports, the comparison refuses different localized fixture digests and detects Unicode-only state or action drift (including in strict mode). JSON results include a separate `unicodeComparison` with changed indices; text and Markdown include its status and counts. Older reports without all three Unicode fields remain comparable on the primary trace only, explicitly reported as Unicode not compared (`unicodeComparison: null`). This verifies internal consistency, not authenticity or execution of the recorded trials.
 
-Saved capture and action comparison inputs reject duplicate JSON object members (including escape-equivalent keys) and JSON nested beyond 256 levels, consistent with saved scan comparison. Invalid evidence exits with status 2 before emitting a comparison or creating an output artifact; the diagnostic omits input contents.
+Saved capture and action comparison inputs reject duplicate JSON object members (including escape-equivalent keys), JSON nested beyond 256 levels, and numbers that overflow to infinity, consistent with saved scan comparison. Invalid evidence exits with status 2 before emitting a comparison or creating an output artifact; the diagnostic omits input contents.
 
 ## Published React renderer browser regression
 
