@@ -2,6 +2,8 @@ const MAX_COMPARISON_DEPTH = 256;
 
 // Call only after JSON.parse has validated syntax. Compare escaped-equivalent
 // names within their own object; braces and colons inside strings are inert.
+// Also reject numbers that JSON.parse would turn into infinities, because
+// subsequent JSON.stringify would silently replace those values with null.
 export function assertUniqueJsonMembers(contents, label = 'Comparison JSON') {
   const containers = [];
   for (let i = 0; i < contents.length; i++) {
@@ -26,6 +28,11 @@ export function assertUniqueJsonMembers(contents, label = 'Comparison JSON') {
       if (keys.has(key))
         throw new SyntaxError(label + ' contains duplicate object members; input contents omitted');
       keys.add(key);
+    } else if (char === '-' || (char >= '0' && char <= '9')) {
+      const start = i;
+      while (i + 1 < contents.length && '0123456789.eE+-'.includes(contents[i + 1])) i++;
+      if (!Number.isFinite(Number(contents.slice(start, i + 1))))
+        throw new SyntaxError(label + ' contains a non-finite JSON number; input contents omitted');
     }
   }
 }

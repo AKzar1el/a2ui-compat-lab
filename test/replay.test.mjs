@@ -65,6 +65,17 @@ test('text and byte JSONL parsers reject ambiguous object members and excessive 
   assert.deepEqual(parseJsonLinesBytes([Buffer.from(valid)]), [JSON.parse(valid)]);
 });
 
+test('JSONL refuses numeric overflow instead of silently turning it into null evidence', () => {
+  for (const json of ['{"value":1e400}', '{"value":[-1E+400]}', '1e999']) {
+    const line = json + '\n';
+    assert.throws(() => parseJsonLines(line.split('')), /non-finite JSON number/);
+    assert.throws(() => parseJsonLinesBytes([Buffer.from(line)]), /non-finite JSON number/);
+  }
+  const valid = '{"value":[1.7976931348623157e308,-2.5e-2,0],"text":"1e400"}\n';
+  assert.deepEqual(parseJsonLines([valid]), [JSON.parse(valid)]);
+  assert.deepEqual(parseJsonLinesBytes([Buffer.from(valid)]), [JSON.parse(valid)]);
+});
+
 test('arbitrary UTF-8 byte boundaries preserve published A2UI SDK state and unicode', () => {
   const localized = structuredClone(messages);
   localized[2].updateDataModel.value = {title: 'Čebelica 🌍', body: 'こんにちは'};
