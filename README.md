@@ -265,6 +265,9 @@ The source capture remains local and the output refuses to overwrite existing
 evidence. Headless replay rejects duplicate JSON object members (including
 escaped-equivalent names), JSON nesting beyond 256 levels, and numbers that
 overflow to JavaScript infinities (which would otherwise serialize as null).
+Nonzero numbers that underflow to zero and negative zero are also rejected
+rather than silently becoming ordinary zero. Positive zero and representable
+nonzero subnormal values remain supported.
 This is not an arbitrary-precision numeric replay guarantee.
 JSONL framing also rejects byte-order marks and non-JSON whitespace outside
 strings; ordinary space, tab, CRLF and blank lines remain supported.

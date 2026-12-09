@@ -16,10 +16,12 @@ const wrapper = source => Buffer.from(wrap(source));
 assert.deepEqual(decodeBrowserCapture(jsonl(valid)), [message]);
 assert.deepEqual(decodeCopilotKitBrowserCapture(wrapper(valid)), [message]);
 const overflowing = valid.replace('"value":{"left"', '"value":{"number":1e400,"left"');
-for (const source of [duplicate, deep, '\ufeff' + valid, overflowing]) {
+const zeroCollapses = ['1e-400', '-0'].map(token =>
+  valid.replace('"value":{"left"', '"value":{"number":' + token + ',"left"'));
+for (const source of [duplicate, deep, '\ufeff' + valid, overflowing, ...zeroCollapses]) {
   assert.throws(() => decodeBrowserCapture(jsonl(source)), /Invalid browser capture UTF-8 or JSONL/);
 }
-for (const source of [wrap(duplicate), wrap(deep), wrap(overflowing), '\ufeff' + wrap(valid),
+for (const source of [wrap(duplicate), wrap(deep), wrap(overflowing), ...zeroCollapses.map(wrap), '\ufeff' + wrap(valid),
   '{"a2ui_operations":[],"a2ui_operations":[' + valid + ']}']) {
   assert.throws(() => decodeCopilotKitBrowserCapture(Buffer.from(source)),
     /Invalid CopilotKit browser capture encoding or JSON/);
@@ -43,6 +45,8 @@ assert.deepEqual(decoded.expectedDataModel, dataModel);
 const badServers = [
   '\ufeff' + server,
   server.replace('"value":{"left"', '"value":{"number":-1e400,"left"'),
+  ...['1e-400', '-0'].map(token => server.replace('"value":{"left"',
+    '"value":{"number":' + token + ',"left"')),
   server.replace('"kind":"a2ui"', '"kind":"PRIVATE_INPUT_SENTINEL","\\u006bind":"a2ui"'),
   server.replace('"version":"v0.9.1"', '"version":"PRIVATE_INPUT_SENTINEL","version":"v0.9.1"'),
   '{"kind":"a2ui","message":{"version":"v0.9.1","updateDataModel":{"value":' +
@@ -57,6 +61,8 @@ for (const source of badServers) {
 const badClients = [
   '\ufeff' + client,
   client.replace('"dataModel":{', '"dataModel":{"number":1e400,'),
+  ...['1e-400', '-0'].map(token => client.replace('"dataModel":{',
+    '"dataModel":{"number":' + token + ',')),
   client.replace('"name":"submit"', '"name":"PRIVATE_INPUT_SENTINEL","\\u006eame":"submit"'),
   client.replace('"dataModel":', '"dataModel":null,"dataModel":'),
   client.replace('"dataModel":{"text":"\ufeffvalue"}',
