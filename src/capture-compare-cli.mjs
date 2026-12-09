@@ -81,12 +81,22 @@ function renderMarkdown(report, actions) {
       lines.push('- Action index ' + index);
     if (report.changedActionIndices.length > MAX_REVIEW_INDICES)
       lines.push('- More changed actions omitted (use --json for full indices)');
+    lines.push('- ' + unicodeStatus(report));
   } else {
     lines.push('- Emitted action count changed: ' +
       (report.actionCountChanged ? 'yes' : 'no'));
   }
   lines.push('', 'Comparison only; raw capture values and action contexts are omitted.');
   return lines.join('\n') + '\n';
+}
+
+function unicodeStatus(report) {
+  const comparison = report.unicodeComparison;
+  if (comparison === null) return 'Unicode trace: not compared (legacy report)';
+  return 'Unicode trace: ' + (comparison.ok ? 'MATCH' : 'DRIFT') +
+    '; differing steps: ' + comparison.differingSteps +
+    '; differing actions: ' + comparison.differingActions +
+    (comparison.ok ? '' : ' (use --json for changed indices)');
 }
 
 function renderText(report, actions) {
@@ -101,6 +111,7 @@ function renderText(report, actions) {
     lines.push('  step ' + difference.index + ': ' + difference.fields.join(', '));
   if (actions && report.differingActions)
     lines.push('  changed action indices: ' + report.changedActionIndices.join(', '));
+  if (actions) lines.push('  ' + unicodeStatus(report));
   if (!actions && report.actionCountChanged)
     lines.push('  emitted action count changed');
   return lines.join('\n') + '\n';

@@ -28,6 +28,7 @@ test('same published SDK Button replay has identical actions and snapshots',()=>
   assert.equal(result.ok,true);
   assert.deepEqual(result.changedActionIndices,[]);
   assert.deepEqual(result.differences,[]);
+  assert.equal(result.unicodeComparison.ok,true);
 });
 test('equal counts still detect changed action routing/context without disclosure',()=>{
   const before=actual(), after=structuredClone(before);
@@ -143,6 +144,16 @@ test('CLI action mode is strict and redacts action payloads',()=>{
     assert.equal(p.status,1,p.stderr);
     assert.deepEqual(JSON.parse(p.stdout).changedActionIndices,[0]);
     assert.doesNotMatch(p.stdout+p.stderr,/PRIVATE_ACTION_TEST_SENTINEL/);
+    const unicodeOnly=structuredClone(before);
+    unicodeOnly.unicodeTrace.actions[0].context={test:'PRIVATE_UNICODE_CLI_SENTINEL'};
+    writeFileSync(b,JSON.stringify(unicodeOnly));
+    for (const format of ['--json','--markdown',null]) {
+      p=run(cli,['--actions','--before',a,'--after',b,'--strict',...(format?[format]:[])]);
+      assert.equal(p.status,1,p.stderr);
+      if(format==='--json') assert.deepEqual(JSON.parse(p.stdout).unicodeComparison.changedActionIndices,[0]);
+      else assert.match(p.stdout,/Unicode.*DRIFT/i);
+      assert.doesNotMatch(p.stdout+p.stderr,/PRIVATE_UNICODE_CLI_SENTINEL/);
+    }
     after.fixtureSha256='f'.repeat(64);writeFileSync(b,JSON.stringify(after));
     p=run(cli,['--actions','--before',a,'--after',b,'--strict']);
     assert.equal(p.status,2);

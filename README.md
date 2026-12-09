@@ -765,7 +765,7 @@ Run `npm run replay:actions` to produce `out/action-replay.json`. Unlike the sta
 
 **Scope:** this verifies the actual SDK's headless action binding and event dispatch, **not** a real pointer/keyboard interaction, React render, DOM update, screenshot, or upstream-unknown defect. Browser-level interaction and recovery remain open in [issue #2](https://github.com/AKzar1el/a2ui-compat-lab/issues/2).
 
-When comparing saved action reports, chunk trial evidence must contain distinct positive integer sizes and counts consistent with a single input length per trial series. Older reports without UTF-8 byte trials remain comparable; any supplied byte trials must meet the same checks. This verifies internal consistency, not authenticity or execution of the recorded trials.
+When comparing saved action reports, chunk trial evidence must contain distinct positive integer sizes and counts consistent with a single input length per trial series. Modern reports must include the UTF-8 byte trials, localized fixture digest and complete Unicode trace together. With two modern reports, the comparison refuses different localized fixture digests and detects Unicode-only state or action drift (including in strict mode). JSON results include a separate `unicodeComparison` with changed indices; text and Markdown include its status and counts. Older reports without all three Unicode fields remain comparable on the primary trace only, explicitly reported as Unicode not compared (`unicodeComparison: null`). This verifies internal consistency, not authenticity or execution of the recorded trials.
 
 ## Published React renderer browser regression
 
