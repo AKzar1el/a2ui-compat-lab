@@ -44,3 +44,34 @@ test('passing byte trials and legacy reports without byte trials still compare',
   assert.equal(compareActionReports(legacy, structuredClone(legacy)).ok, true);
   assert.equal(compareActionReports(legacy, modern).ok, true);
 });
+
+test('chunk trials must describe distinct positive integer sizes and counts', () => {
+  for (const [field, sizeKey] of [['chunkTrials', 'chunkSize'], ['byteChunkTrials', 'chunkSizeBytes']]) {
+    const trial = {[sizeKey]: 1, chunks: 20, matches: true};
+    for (const trials of [Array(1), [{matches: true}],
+      [{...trial, [sizeKey]: 0}], [{...trial, [sizeKey]: 1.5}],
+      [{...trial, [sizeKey]: Number.MAX_SAFE_INTEGER + 1}],
+      [{...trial, chunks: 0}], [{...trial, chunks: '20'}],
+      [{...trial, chunks: 2.5}], [trial, {...trial}]]) {
+      const report = savedReport();
+      report[field] = trials;
+      assert.throws(() => compareActionReports(report, structuredClone(report)),
+        /incomplete or inconsistent action evidence/, field);
+    }
+  }
+});
+
+test('chunk trial counts must be possible for one common input length', () => {
+  for (const [field, sizeKey] of [['chunkTrials', 'chunkSize'], ['byteChunkTrials', 'chunkSizeBytes']]) {
+    const report = savedReport();
+    report[field] = [
+      {[sizeKey]: 1, chunks: 20, matches: true},
+      {[sizeKey]: 7, chunks: 3, matches: true},
+      {[sizeKey]: 20, chunks: 1, matches: true},
+    ];
+    assert.equal(compareActionReports(report, structuredClone(report)).ok, true);
+    report[field][1].chunks = 4;
+    assert.throws(() => compareActionReports(report, structuredClone(report)),
+      /incomplete or inconsistent action evidence/, field);
+  }
+});
