@@ -9,6 +9,27 @@ const isCompleteAction = action => isObject(action) &&
   hasText(action.name) && hasText(action.surfaceId) &&
   hasText(action.sourceComponentId) && isObject(action.context);
 
+function validChunkTrials(trials, sizeKey) {
+  if (!Array.isArray(trials) || !trials.length) return false;
+  const sizes = new Set();
+  let minimum = 1n, maximum = BigInt(Number.MAX_SAFE_INTEGER);
+  for (const trial of trials) {
+    if (!isObject(trial) || trial.matches !== true ||
+        !Number.isSafeInteger(trial[sizeKey]) || trial[sizeKey] < 1 ||
+        !Number.isSafeInteger(trial.chunks) || trial.chunks < 1 ||
+        sizes.has(trial[sizeKey])) return false;
+    sizes.add(trial[sizeKey]);
+    // All trials must be possible for a single nonempty input length:
+    // chunks === ceil(length / size). BigInt avoids rounding in the bounds.
+    const size = BigInt(trial[sizeKey]), count = BigInt(trial.chunks);
+    const lower = (count - 1n) * size + 1n, upper = count * size;
+    if (lower > minimum) minimum = lower;
+    if (upper < maximum) maximum = upper;
+    if (minimum > maximum) return false;
+  }
+  return true;
+}
+
 function validated(report, label) {
   const refuse = reason => { throw Error(label + ': ' + reason); };
   if (!isObject(report) || report.schemaVersion !== 1 || report.protocol !== 'v0.9' ||
@@ -22,13 +43,11 @@ function validated(report, label) {
       !Array.isArray(t.actions) || t.actions.length > report.steps ||
       t.actions.some(action => !isCompleteAction(action)) ||
       report.actionCount !== t.actions.length ||
-      report.allMatch !== true || !Array.isArray(report.chunkTrials) ||
-      !report.chunkTrials.length || report.chunkTrials.some(x => !isObject(x) || x.matches !== true))
+      report.allMatch !== true || !validChunkTrials(report.chunkTrials, 'chunkSize'))
     refuse('incomplete or inconsistent action evidence');
   // Legacy reports predate byte trials; when present, they must agree with allMatch.
   if (Object.hasOwn(report, 'byteChunkTrials') &&
-      (!Array.isArray(report.byteChunkTrials) || !report.byteChunkTrials.length ||
-        report.byteChunkTrials.findIndex(x => !isObject(x) || x.matches !== true) !== -1))
+      !validChunkTrials(report.byteChunkTrials, 'chunkSizeBytes'))
     refuse('incomplete or inconsistent action evidence');
   let count = 0;
   for (const [i, s] of t.snapshots.entries()) {
