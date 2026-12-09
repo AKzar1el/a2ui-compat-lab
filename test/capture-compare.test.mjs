@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -179,6 +179,40 @@ test('capture comparison refuses lossy UTF-8 replacement in either input', () =>
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /Report is not valid UTF-8/);
     assert.doesNotMatch(result.stderr, /RIVATE_CAPTURE_UTF8_MARKER/);
+  }
+}));
+
+test('capture and action comparisons reject ambiguous or excessively nested saved JSON', () => withReports(dir => {
+  const actionCli = fileURLToPath(new URL('../src/replay-action-report.mjs', import.meta.url));
+  const action = run(actionCli, []);
+  assert.equal(action.status, 0, action.stderr);
+  for (const [mode, report] of [[[], actualReport()], [['--actions'], JSON.parse(action.stdout)]]) {
+    const snapshot = (mode.length ? report.trace : report.replay).snapshots[2];
+    snapshot.data = {selection: 'REPLACE_CAPTURE_DATA'};
+    const valid = JSON.stringify(report);
+    const good = join(dir, 'good.json');
+    const bad = join(dir, 'bad.json');
+    const output = join(dir, 'comparison.json');
+    writeFileSync(good, valid);
+    const control = run(diffCli, [...mode, '--before', good, '--after', good, '--strict', '--json']);
+    assert.equal(control.status, 0, control.stderr);
+    const malformed = [
+      [valid.replace('"schemaVersion":1', '"schemaVersion":0,"schemaVersion":1'), /duplicate object members/],
+      [valid.replace('"REPLACE_CAPTURE_DATA"', '{"private":"PRIVATE_CAPTURE_MARKER","\\u0070rivate":0}'), /duplicate object members/],
+      [valid.replace('"REPLACE_CAPTURE_DATA"', '['.repeat(260) + '0' + ']'.repeat(260)), /nesting levels/],
+    ];
+    for (const [contents, diagnostic] of malformed) {
+      assert.notEqual(contents, valid);
+      writeFileSync(bad, contents);
+      for (const [before, after] of [[good, bad], [bad, good], [bad, bad]]) {
+        const result = run(diffCli, [...mode, '--before', before, '--after', after, '--strict', '--json', '--out', output]);
+        assert.equal(result.status, 2, result.stderr);
+        assert.equal(result.stdout, '');
+        assert.match(result.stderr, diagnostic);
+        assert.doesNotMatch(result.stderr, /PRIVATE_CAPTURE_MARKER/);
+        assert.equal(existsSync(output), false, 'ambiguous evidence must not be published');
+      }
+    }
   }
 }));
 

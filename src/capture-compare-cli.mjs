@@ -3,6 +3,7 @@ import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {compareCaptureReports} from './capture-compare.mjs';
 import {compareActionReports} from './action-report-compare.mjs';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const USAGE = 'Usage: node src/capture-compare-cli.mjs --before old.json --after new.json [--strict] [--json | --markdown] [--actions] [--out REPORT]';
 const MAX_REPORT_BYTES = 8 * 1024 * 1024;
@@ -44,12 +45,15 @@ function readReport(path) {
   } catch {
     throw new SyntaxError('Report is not valid UTF-8; input contents omitted');
   }
+  let report;
   try {
-    return JSON.parse(contents);
+    report = JSON.parse(contents);
   } catch {
     // Node's JSON.parse SyntaxError may contain slices of confidential input.
     throw new SyntaxError('Report is not valid JSON; input contents omitted');
   }
+  assertUniqueJsonMembers(contents);
+  return report;
 }
 
 
