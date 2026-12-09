@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {readFileSync} from 'node:fs';
 import {emitReplayReport} from './report-output.mjs';
+import {installedWebCoreLabel} from './implementation-provenance.mjs';
 import {createHash} from 'node:crypto';
 import {parseJsonLines, parseJsonLinesBytes, replayV09} from './replay.mjs';
 
@@ -31,7 +32,7 @@ const byteChunkTrials = [1, 2, 3, 7, 57, utf8.length].map(size => {
 const report = {
   schemaVersion: 1,
   protocol: 'v0.9',
-  implementation: '@a2ui/web_core@0.15.0 MessageProcessor',
+  implementation: installedWebCoreLabel() + ' MessageProcessor',
   note: 'Headless real-SDK state replay, not browser-rendered UI',
   fixtureSha256: createHash('sha256').update(raw).digest('hex'),
   unicodeFixtureSha256: createHash('sha256').update(utf8).digest('hex'),

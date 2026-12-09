@@ -1,32 +1,14 @@
-import {readFileSync, existsSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
-import {dirname, join} from 'node:path';
+import {readFileSync} from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
 import {Catalog} from '@a2ui/web_core/catalog';
 import {isFixtureId, validateScan} from './compare.mjs';
 import {fixtureFingerprint} from './fixture-fingerprint.mjs';
+import {installedPackageVersion} from './implementation-provenance.mjs';
 
 const fixturesPath = new URL('../fixtures/catalog-cases.json', import.meta.url);
 const baselinePath = new URL('../baselines/expected.json', import.meta.url);
 const manifestPath = new URL('../package.json', import.meta.url);
 const referenceConfiguration = ' / JSON Schema Draft 2020-12, format assertions off';
-
-function installedPackageVersion(entrypoint, name) {
-  // Resolve public code first: packages may not export package.json directly.
-  let dir = dirname(fileURLToPath(import.meta.resolve(entrypoint)));
-  for (let i = 0; i < 12; i++) {
-    const path = join(dir, 'package.json');
-    if (existsSync(path)) {
-      const manifest = JSON.parse(readFileSync(path, 'utf8'));
-      if (manifest.name === name && typeof manifest.version === 'string')
-        return manifest.version;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  throw new Error('Cannot identify the installed ' + name + ' version');
-}
 
 function validateCases(cases) {
   if (!Array.isArray(cases)) throw new Error('Fixture file must be an array');

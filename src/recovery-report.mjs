@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {readFileSync} from 'node:fs';
 import {emitReplayReport} from './report-output.mjs';
+import {installedWebCoreLabel} from './implementation-provenance.mjs';
 import {createHash} from 'node:crypto';
 import {parseJsonLines, replayV09Recoverable} from './replay.mjs';
 
@@ -18,7 +19,7 @@ const trials = [1, 7, 57, raw.length].map(chunkSize => {
 const report = {
   schemaVersion: 1,
   protocol: 'v0.9',
-  sdk: '@a2ui/web_core@0.15.0',
+  sdk: installedWebCoreLabel(),
   scope: 'Headless actual MessageProcessor error containment, not React/browser rendering',
   fixtureSha256: createHash('sha256').update(raw).digest('hex'),
   messageCount: messages.length,

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {readFileSync} from 'node:fs';
 import {emitReplayReport} from './report-output.mjs';
+import {installedWebCoreLabel} from './implementation-provenance.mjs';
 import {createHash} from 'node:crypto';
 import {parseJsonLines, parseJsonLinesBytes, replayV09Actions} from './replay.mjs';
 
@@ -31,11 +32,10 @@ for (const chunkSizeBytes of [1, 2, 3, 7, 57, utf8.length]) {
   byteChunkTrials.push({chunkSizeBytes, chunks: chunks.length,
     matches: JSON.stringify(observed) === JSON.stringify(unicodeBaseline)});
 }
-const packageInfo = JSON.parse(readFileSync(new URL('../node_modules/@a2ui/web_core/package.json', import.meta.url), 'utf8'));
 const report = {
   schemaVersion: 1,
   protocol: 'v0.9',
-  implementation: '@a2ui/web_core@' + packageInfo.version,
+  implementation: installedWebCoreLabel(),
   harness: 'published SDK MessageProcessor + ComponentContext + GenericBinder (headless; no DOM)',
   fixtureSha256: createHash('sha256').update(raw).digest('hex'),
   unicodeFixtureSha256: createHash('sha256').update(utf8).digest('hex'),

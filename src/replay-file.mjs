@@ -3,6 +3,7 @@ import {createHash, createHmac} from 'node:crypto';
 import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {parseJsonLines, parseJsonLinesBytes, replayV09} from './replay.mjs';
+import {installedWebCoreLabel} from './implementation-provenance.mjs';
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024;
@@ -202,7 +203,7 @@ function replayCapture(raw, {verifyChunks = false, summary = false, streamEffici
   const report = {
     schemaVersion: 1,
     protocol: 'v0.9',
-    implementation: '@a2ui/web_core@0.15.0 MessageProcessor',
+    implementation: installedWebCoreLabel() + ' MessageProcessor',
     note: 'Real SDK headless replay; not browser rendering or conformance certification',
     captureSha256: createHash('sha256').update(raw).digest('hex'),
     captureBytes: raw.length,
