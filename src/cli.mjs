@@ -177,6 +177,14 @@ async function main() {
       if (report[key].length) console.log('  ' + key + ': ' +
         report[key].map(safeComparisonText).join(', '));
     }
+    const {towardReference, awayFromReference, needsEvidenceReview} = report.migrationReview;
+    if (towardReference.length || awayFromReference.length || needsEvidenceReview.length) {
+      console.log('  SDK migration triage (observations, not causal proof):');
+      if (towardReference.length) console.log('    toward reference: ' + towardReference.map(safeComparisonText).join(', '));
+      if (awayFromReference.length) console.log('    away from reference: ' + awayFromReference.map(safeComparisonText).join(', '));
+      for (const {id, reasons} of needsEvidenceReview)
+        console.log('    evidence review: ' + safeComparisonText(id) + ' (' + reasons.join(', ') + ')');
+    }
     console.log('  persistent discrepancies: ' + report.persistent.length +
       '; stable controls: ' + report.stableControls);
     if (!ok) console.error('Review observed drift; neither report nor pinned baselines were modified');

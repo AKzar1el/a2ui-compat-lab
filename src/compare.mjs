@@ -29,6 +29,9 @@ export function compareScans(before, after) {
   const referenceChanged = [], decisionChanged = [], categoryChanged = [], fixtureDefinitionChanged = [];
   const addedFixtures = [], removedFixtures = [];
   let stableControls = 0;
+  const referenceImplementationChanged = before.implementations.reference !== after.implementations.reference;
+  const webCoreImplementationChanged = before.implementations.webCore !== after.implementations.webCore;
+  const migrationReview = {towardReference: [], awayFromReference: [], needsEvidenceReview: []};
 
   for (const id of ids) {
     const previous = oldRows.get(id);
@@ -37,8 +40,24 @@ export function compareScans(before, after) {
     if (!current) { removedFixtures.push(id); continue; }
     if (previous.category !== current.category) categoryChanged.push(id);
     if (previous.fixtureSha256 !== current.fixtureSha256) fixtureDefinitionChanged.push(id);
-    if (previous.referenceValid !== current.referenceValid) referenceChanged.push(id);
-    if (previous.webCoreValid !== current.webCoreValid) decisionChanged.push(id);
+    const referenceDecisionChanged = previous.referenceValid !== current.referenceValid;
+    const sdkDecisionChanged = previous.webCoreValid !== current.webCoreValid;
+    if (referenceDecisionChanged) referenceChanged.push(id);
+    if (sdkDecisionChanged) decisionChanged.push(id);
+    // Divergence transitions alone cannot distinguish SDK behavior from changed evidence.
+    if (referenceDecisionChanged || sdkDecisionChanged) {
+      const reasons = [];
+      if (!previous.fixtureSha256 || !current.fixtureSha256)
+        reasons.push('missing-fixture-fingerprint');
+      else if (previous.fixtureSha256 !== current.fixtureSha256)
+        reasons.push('fixture-fingerprint-changed');
+      if (referenceImplementationChanged) reasons.push('reference-implementation-changed');
+      if (referenceDecisionChanged) reasons.push('reference-decision-changed');
+      if (sdkDecisionChanged && !webCoreImplementationChanged) reasons.push('sdk-label-unchanged');
+      if (reasons.length) migrationReview.needsEvidenceReview.push({id, reasons});
+      else if (current.webCoreValid === current.referenceValid) migrationReview.towardReference.push(id);
+      else migrationReview.awayFromReference.push(id);
+    }
     if (previous.divergent && current.divergent) {
       if (previous.referenceValid !== current.referenceValid || previous.webCoreValid !== current.webCoreValid)
         directionChanged.push(id);
@@ -49,8 +68,6 @@ export function compareScans(before, after) {
       stableControls++;
   }
 
-  const referenceImplementationChanged = before.implementations.reference !== after.implementations.reference;
-  const webCoreImplementationChanged = before.implementations.webCore !== after.implementations.webCore;
   const ok = !resolved.length && !newlyObserved.length && !directionChanged.length &&
     !referenceChanged.length && !decisionChanged.length && !categoryChanged.length &&
     !fixtureDefinitionChanged.length && !addedFixtures.length && !removedFixtures.length &&
@@ -75,6 +92,7 @@ export function compareScans(before, after) {
     fixtureDefinitionChanged,
     addedFixtures,
     removedFixtures,
+    migrationReview,
     ok,
   };
 }
