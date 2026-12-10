@@ -1,6 +1,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 export function installedPackageVersion(entrypoint, name) {
   // Resolve the code actually loaded, not a possibly unrelated root manifest.
@@ -8,7 +9,16 @@ export function installedPackageVersion(entrypoint, name) {
   for (let i = 0; i < 12; i++) {
     const path = join(dir, 'package.json');
     if (existsSync(path)) {
-      const manifest = JSON.parse(readFileSync(path, 'utf8'));
+      let manifest;
+      try {
+        // Validate the actual manifest bytes before using its version as evidence.
+        const contents = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(readFileSync(path));
+        manifest = JSON.parse(contents);
+        assertUniqueJsonMembers(contents, 'Installed package metadata JSON');
+        if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error();
+      } catch {
+        throw new Error('Cannot identify the installed ' + name + ' version');
+      }
       if (manifest.name === name && typeof manifest.version === 'string')
         return manifest.version;
     }

@@ -212,6 +212,8 @@ Custom fixture suites must contain at least one case. Fixture inputs must surviv
 
 The TypeScript scan and Python parity runner also validate the local fixture suite, expected baseline and reference-version manifest before using their JSON values. Invalid UTF-8, duplicate object members (including escaped-equivalent names), numeric overflow, underflow to zero, negative zero and excessive nesting fail closed rather than silently changing the evidence. This does not provide arbitrary-precision numeric parsing or signed provenance.
 
+The TypeScript scan and headless replay reports apply the same strict JSON evidence checks to the resolved installed package manifests before recording SDK or reference-validator versions. Malformed manifest bytes are rejected without publishing a report or exposing manifest contents. This validates metadata, not installed package contents or signed execution provenance.
+
 ```bash
 node src/cli.mjs scan --strict --out out/before.json
 # After a deliberate package upgrade and npm ci:
