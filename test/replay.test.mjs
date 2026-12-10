@@ -76,6 +76,17 @@ test('JSONL refuses numeric overflow instead of silently turning it into null ev
   assert.deepEqual(parseJsonLinesBytes([Buffer.from(valid)]), [JSON.parse(valid)]);
 });
 
+test('JSONL refuses numeric zero collapse without rejecting real zero or subnormal values', () => {
+  for (const token of ['-0', '-0.0e2', '1e-400', '-1e-400', '0.0001e-400']) {
+    const line = '{"value":[' + token + ']}\n';
+    assert.throws(() => parseJsonLines(line.split('')), /negative zero|underflow/);
+    assert.throws(() => parseJsonLinesBytes([Buffer.from(line)]), /negative zero|underflow/);
+  }
+  const valid = '{"value":[0,0.0e-400,0e123,5e-324,-5e-324],"text":"-0 1e-400"}\n';
+  assert.deepEqual(parseJsonLines([valid]), [JSON.parse(valid)]);
+  assert.deepEqual(parseJsonLinesBytes([Buffer.from(valid)]), [JSON.parse(valid)]);
+});
+
 test('arbitrary UTF-8 byte boundaries preserve published A2UI SDK state and unicode', () => {
   const localized = structuredClone(messages);
   localized[2].updateDataModel.value = {title: 'Čebelica 🌍', body: 'こんにちは'};

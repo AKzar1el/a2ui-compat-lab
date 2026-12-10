@@ -201,6 +201,8 @@ test('capture and action comparisons reject ambiguous or excessively nested save
       [valid.replace('"REPLACE_CAPTURE_DATA"', '{"private":"PRIVATE_CAPTURE_MARKER","\\u0070rivate":0}'), /duplicate object members/],
       [valid.replace('"REPLACE_CAPTURE_DATA"', '['.repeat(260) + '0' + ']'.repeat(260)), /nesting levels/],
       [valid.replace('"REPLACE_CAPTURE_DATA"', '{"PRIVATE_CAPTURE_MARKER":1e400}'), /non-finite JSON number/],
+      [valid.replace('"REPLACE_CAPTURE_DATA"', '{"PRIVATE_CAPTURE_MARKER":1e-400}'), /underflow/],
+      [valid.replace('"REPLACE_CAPTURE_DATA"', '{"PRIVATE_CAPTURE_MARKER":-0}'), /negative zero/],
     ];
     for (const [contents, diagnostic] of malformed) {
       assert.notEqual(contents, valid);

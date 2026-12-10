@@ -326,21 +326,23 @@ test('capture CLI refuses duplicate JSON members before replay or normalization'
   }
 }));
 
-test('capture CLI refuses overflowing numbers in raw and wrapped frames without output', () => inTemp(dir => {
+test('capture CLI refuses overflowing or zero-collapsing numbers in raw and wrapped frames without output', () => inTemp(dir => {
   const input = join(dir, 'capture.json');
   const output = join(dir, 'must-not-exist.json');
-  const update = '{"version":"v0.9","updateDataModel":{"surfaceId":"replay","value":{"PRIVATE_NUMBER_SENTINEL":1e400}}}';
-  const frames = [...fixture.slice(0, 3).map(JSON.stringify), update];
-  for (const [contents, args] of [
-    [frames.join('\n') + '\n', []],
-    ['{"a2ui_operations":[' + frames.join(',') + ']}', ['--input-format', 'copilotkit-operations']],
-  ]) {
-    writeFileSync(input, contents);
-    const result = invoke(['--input', input, ...args, '--summary', '--out', output]);
-    assert.equal(result.status, 1, result.stderr);
-    assert.equal(result.stdout, '');
-    assert.equal(existsSync(output), false);
-    assert.doesNotMatch(result.stderr, /PRIVATE_NUMBER_SENTINEL/);
+  for (const token of ['1e400', '1e-400', '-0']) {
+    const update = '{"version":"v0.9","updateDataModel":{"surfaceId":"replay","value":{"PRIVATE_NUMBER_SENTINEL":' + token + '}}}';
+    const frames = [...fixture.slice(0, 3).map(JSON.stringify), update];
+    for (const [contents, args] of [
+      [frames.join('\n') + '\n', []],
+      ['{"a2ui_operations":[' + frames.join(',') + ']}', ['--input-format', 'copilotkit-operations']],
+    ]) {
+      writeFileSync(input, contents);
+      const result = invoke(['--input', input, ...args, '--summary', '--out', output]);
+      assert.equal(result.status, 1, result.stderr);
+      assert.equal(result.stdout, '');
+      assert.equal(existsSync(output), false);
+      assert.doesNotMatch(result.stderr, /PRIVATE_NUMBER_SENTINEL/);
+    }
   }
 }));
 
