@@ -4,6 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const USAGE = 'Usage: node src/summary-compare.mjs (--before baseline-summary.json | --before-capture before.jsonl) (--after summary.json | --after-capture after.jsonl) [--before-format jsonl|copilotkit-operations] [--after-format jsonl|copilotkit-operations] [--verify-chunks] [--compare-surface-targets] [--strict] [--out result.json]';
 const MAX_REPORT_BYTES = 4 * 1024 * 1024;
@@ -99,13 +100,15 @@ function readSummary(path) {
     if (error instanceof RangeError) throw error;
     throw new Error('Cannot read summary file; path omitted');
   }
-  let value;
+  let contents, value;
   try {
-    value = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+    contents = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+    value = JSON.parse(contents);
   } catch {
     // JSON/UTF-8 decoder errors sometimes contain private input fragments.
     throw new Error('Invalid summary encoding or JSON; input contents omitted');
   }
+  assertUniqueJsonMembers(contents, 'Summary JSON');
   return validateSummary(value);
 }
 

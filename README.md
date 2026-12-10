@@ -415,6 +415,12 @@ node src/replay-file.mjs --input after.jsonl --summary --out after-summary.json
 node src/summary-compare.mjs --before before-summary.json --after after-summary.json --strict --out structural-diff.json
 ```
 
+Saved headless summaries, browser summaries (including saved action plans),
+and browser traces reject duplicate JSON members (including escaped-equivalent
+names), nesting beyond 256 levels, numeric overflow, nonzero underflow to
+zero, and negative zero before comparison. Invalid evidence exits 2 without
+publishing a comparison or disclosing captured values.
+
 For a one-command CI check against a saved baseline, pass the **new private
 capture directly**; no intermediate summary or raw replay report is written:
 

@@ -37,6 +37,30 @@ function withReports(check) {
   }
 }
 
+test('saved SDK summaries refuse ambiguous or lossy JSON evidence', () => withReports(({dir, before, beforePath, afterPath}) => {
+  const valid = JSON.stringify(before);
+  const out = join(dir, 'comparison.json');
+  writeFileSync(beforePath, valid);
+  const control = run(compare, ['--before', beforePath, '--after', beforePath, '--strict']);
+  assert.equal(control.status, 0, control.stderr);
+  for (const contents of [
+    valid.replace('"schemaVersion":1', '"schemaVersion":0,"schemaVersion":1'),
+    valid.replace('"operation":"createSurface"', '"operation":"PRIVATE_SUMMARY_MARKER","\\u006fperation":"createSurface"'),
+    valid.replace('"actionCount":0', '"actionCount":1e-400'),
+    valid.replace('"actionCount":0', '"actionCount":-0'),
+  ]) {
+    assert.notEqual(contents, valid);
+    writeFileSync(afterPath, contents);
+    for (const [left, right] of [[beforePath, afterPath], [afterPath, beforePath], [afterPath, afterPath]]) {
+      const result = run(compare, ['--before', left, '--after', right, '--strict', '--out', out]);
+      assert.equal(result.status, 2, result.stderr);
+      assert.equal(result.stdout, '');
+      assert.doesNotMatch(result.stderr, /PRIVATE_SUMMARY_MARKER/);
+      assert.throws(() => readFileSync(out), {code: 'ENOENT'});
+    }
+  }
+}));
+
 test('compares actual published-SDK safe summaries without revealing captured values', () => withReports(({before, compareReports}) => {
   const result = compareReports(structuredClone(before), ['--strict']);
   assert.equal(result.status, 0, result.stderr);

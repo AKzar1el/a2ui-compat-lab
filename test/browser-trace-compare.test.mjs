@@ -156,6 +156,39 @@ test('CLI strict drift and exclusive output keep prior evidence intact', () => {
   }
 });
 
+test('saved browser trace comparison refuses ambiguous or lossy JSON evidence', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-browser-json-evidence-'));
+  try {
+    const good = join(dir, 'good.json');
+    const bad = join(dir, 'bad.json');
+    const out = join(dir, 'comparison.json');
+    const valid = JSON.stringify(trace());
+    writeFileSync(good, valid);
+    const control = spawnSync(process.execPath, [cli, '--before', good, '--after', good, '--strict'], {encoding: 'utf8'});
+    assert.equal(control.status, 0, control.stderr);
+    for (const contents of [
+      valid.replace('"passed":true', '"passed":false,"passed":true'),
+      valid.replace('"selection":"hello"', '"selection":"PRIVATE_TRACE_MARKER","\\u0073election":"hello"'),
+      valid.replace('"retained":1', '"retained":1e400'),
+      valid.replace('"retained":1', '"retained":1e-400'),
+      valid.replace('"retained":1', '"retained":-0'),
+      valid.replace('"retained":1', '"retained":' + '['.repeat(260) + '0' + ']'.repeat(260)),
+    ]) {
+      assert.notEqual(contents, valid);
+      writeFileSync(bad, contents);
+      for (const [before, after] of [[good, bad], [bad, good], [bad, bad]]) {
+        const result = spawnSync(process.execPath, [cli, '--before', before, '--after', after, '--strict', '--json', '--out', out], {encoding: 'utf8'});
+        assert.equal(result.status, 2, result.stderr);
+        assert.equal(result.stdout, '');
+        assert.doesNotMatch(result.stderr, /PRIVATE_TRACE_MARKER/);
+        assert.throws(() => readFileSync(out), {code: 'ENOENT'});
+      }
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 test('different rendering harnesses are incomparable, not a healthy match', () => {
   const baseline = trace();
   const different = structuredClone(baseline);

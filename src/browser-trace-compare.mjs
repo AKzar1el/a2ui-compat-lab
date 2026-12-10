@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {lstatSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const MAX_INPUT_BYTES = 8 * 1024 * 1024;
 const MAX_PNG_BYTES = 32 * 1024 * 1024;
@@ -185,11 +186,15 @@ function readTrace(file, label) {
   } catch {
     throw new Error('Cannot read ' + label + ' browser trace; path and contents omitted');
   }
+  let contents, trace;
   try {
-    return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+    contents = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+    trace = JSON.parse(contents);
   } catch {
     throw new Error('Invalid JSON or UTF-8 in ' + label + ' browser trace; contents omitted');
   }
+  assertUniqueJsonMembers(contents, label + ' browser trace JSON');
+  return trace;
 }
 
 /** Optional CLI integrity check: a trace digest alone cannot detect modified PNG files. */
