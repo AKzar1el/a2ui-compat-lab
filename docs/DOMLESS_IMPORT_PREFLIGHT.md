@@ -63,8 +63,12 @@ The selected root must have `package.json` with a direct `@a2ui/web_core`
 dependency, devDependency or peerDependency and its own
 `node_modules/@a2ui/web_core/package.json`. Fixed imports execute using
 Node's `browser` condition from that root, not the Lab's dependencies.
-A missing direct install, declaration, malformed version or inaccessible
-root returns exit 2 without printing private file paths. The report's
+A missing direct install, empty declaration, mismatched package identity,
+malformed version or inaccessible root returns exit 2 without printing private
+file paths. Both manifests must be regular JSON files at most 128 KiB, with
+valid UTF-8 and unique object members. Excessive nesting, numeric overflow,
+underflow to zero and negative zero are rejected before any SDK import runs.
+The report's
 `target` field identifies `lab` or `consumer`, but never includes a root
 path, manifest contents or reusable application identifiers. Existing
 compatibility categories and strict exit semantics are unchanged.

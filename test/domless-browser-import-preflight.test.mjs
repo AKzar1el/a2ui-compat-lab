@@ -181,3 +181,40 @@ test('explicit consumer root probes its own SDK instead of the lab dependency', 
     rmSync(root, {recursive: true, force: true});
   }
 });
+
+test('consumer import preflight rejects ambiguous or invalid package metadata before probing', () => {
+  const root = mkdtempSync(join(tmpdir(), 'a2ui-domless-metadata-'));
+  const sdk = join(root, 'node_modules', '@a2ui', 'web_core');
+  const appFile = join(root, 'package.json');
+  const sdkFile = join(sdk, 'package.json');
+  const app = '{"dependencies":{"@a2ui/web_core":"9.9.9"}}';
+  const installed = '{"name":"@a2ui/web_core","version":"9.9.9","exports":{}}';
+  try {
+    mkdirSync(sdk, {recursive: true});
+    const invalid = [
+      [appFile, '{"dependencies":{},"dependencies":{"@a2ui/web_core":"9.9.9"}}'],
+      [appFile, '{"dependencies":{"@a2ui/web_core":"private-marker","@a2ui/web_\\u0063ore":"9.9.9"}}'],
+      [appFile, '{"dependencies":{"@a2ui/web_core":""}}'],
+      [appFile, Buffer.concat([Buffer.from(app.slice(0, -1) + ',"description":"'), Buffer.from([0xff]), Buffer.from('"}')])],
+      [appFile, app.slice(0, -1) + ',"extra":1e999}'],
+      [sdkFile, '{"name":"@a2ui/web_core","version":"private-marker","version":"9.9.9","exports":{}}'],
+      [sdkFile, '{"name":"other-package","version":"9.9.9","exports":{}}'],
+      [sdkFile, '{"name":"@a2ui/web_core","version":["9.9.9"],"exports":{}}'],
+      [sdkFile, installed.slice(0, -1) + ',"extra":' + '['.repeat(257) + '0' + ']'.repeat(257) + '}'],
+      [sdkFile, installed + ' '.repeat(128 * 1024)],
+    ];
+    for (const [file, contents] of invalid) {
+      writeFileSync(appFile, app);
+      writeFileSync(sdkFile, installed);
+      writeFileSync(file, contents);
+      const child = spawnSync(process.execPath, [cli, '--project-root', root], {
+        encoding: 'utf8', timeout: 10000, windowsHide: true,
+      });
+      assert.equal(child.status, 2, 'invalid metadata must not produce an import report');
+      assert.equal(child.stdout, '');
+      assert.equal(child.stderr, 'Unable to inspect the selected installed SDK.\n');
+    }
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
