@@ -2,6 +2,7 @@ import {readFileSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hasNetworkResolution, hasIntegrityMetadata} from './lock-evidence.mjs';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -9,12 +10,21 @@ function readJson(path) {
   try {
     // A directory or special file is not valid installation metadata.
     if (!statSync(path).isFile()) return {data: null, error: 'invalid-path'};
-    return {data: JSON.parse(readFileSync(path, 'utf8')), error: null};
+    const bytes = readFileSync(path);
+    try {
+      // Preserve the original JSON evidence: replacement characters and duplicate
+      // keys must not silently turn a malformed installation into a clean report.
+      const contents = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+      const data = JSON.parse(contents);
+      assertUniqueJsonMembers(contents, 'Installation metadata JSON');
+      return {data, error: null};
+    } catch {
+      return {data: null, error: 'invalid-json'};
+    }
   } catch (error) {
     if (error?.code === 'ENOENT') return {data: null, error: 'missing'};
     if (error?.code === 'EISDIR' || error?.code === 'ENOTDIR')
       return {data: null, error: 'invalid-path'};
-    if (error instanceof SyntaxError) return {data: null, error: 'invalid-json'};
     throw error;
   }
 }

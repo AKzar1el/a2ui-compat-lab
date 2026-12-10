@@ -168,6 +168,64 @@ test('doctor rejects an installed package with a matching version but wrong or m
   }
 });
 
+test('doctor rejects lossy JSON evidence at every on-disk metadata boundary', () => {
+  const root = mkdtempSync(join(tmpdir(), 'a2ui-doctor-json-'));
+  try {
+    const dependencies = {'@a2ui/web_core': '0.15.0', ajv: '8.20.0'};
+    const project = {name: 'a2ui-compat-lab', version: '0.1.0', engines: {node: '>=22'}, dependencies};
+    const files = {
+      'package.json': project,
+      'package-lock.json': {...project, lockfileVersion: 3, packages: {
+        '': project,
+        'node_modules/@a2ui/web_core': {version: dependencies['@a2ui/web_core'], ...validLockEvidence},
+        'node_modules/ajv': {version: dependencies.ajv, ...validLockEvidence},
+      }},
+      'node_modules/@a2ui/web_core/package.json': {name: '@a2ui/web_core', version: dependencies['@a2ui/web_core']},
+      'node_modules/ajv/package.json': {name: 'ajv', version: dependencies.ajv},
+    };
+    mkdirSync(join(root, 'node_modules', '@a2ui', 'web_core'), {recursive: true});
+    mkdirSync(join(root, 'node_modules', 'ajv'), {recursive: true});
+    const write = (path, contents) => writeFileSync(join(root, path), contents);
+    for (const [path, data] of Object.entries(files)) write(path, JSON.stringify(data));
+    const inspect = () => inspectInstallation({root, nodeVersion: '22.22.2'});
+    assert.equal(inspect().ok, true);
+
+    for (const [path, data] of Object.entries(files)) {
+      const original = JSON.stringify(data);
+      const variants = [
+        '{"version":"99.0.0",' + original.slice(1),
+        '{"\\u0076ersion":"99.0.0",' + original.slice(1),
+        '{"extra":1e400,' + original.slice(1),
+        '{"extra":1e-400,' + original.slice(1),
+        '{"extra":-0,' + original.slice(1),
+        '{"extra":' + '['.repeat(256) + '0' + ']'.repeat(256) + ',' + original.slice(1),
+        Buffer.concat([Buffer.from('{"extra":"'), Buffer.from([0xff]), Buffer.from('",' + original.slice(1))]),
+        '\ufeff' + original,
+      ];
+      for (const [index, raw] of variants.entries()) {
+        write(path, raw);
+        const label = `${path} variant ${index}`;
+        if (path === 'package.json') {
+          assert.throws(inspect, {message: 'Project manifest is invalid-json'}, label);
+        } else {
+          const report = inspect();
+          assert.equal(report.ok, false, label);
+          if (path === 'package-lock.json') assert.deepEqual(report.lockfile.issues, ['invalid-json'], label);
+          else assert.deepEqual(report.packages.find(pkg => path === 'node_modules/' + pkg.name + '/package.json').issues,
+            ['install-invalid-json'], label);
+          assert.equal(JSON.stringify(report).includes(root), false);
+        }
+      }
+      write(path, original);
+    }
+    // Repeated names in separate object scopes and numeric-looking strings are valid.
+    write('package.json', JSON.stringify({...project, extra: [{key: '1e400'}, {key: 5e-324}]}));
+    assert.equal(inspect().ok, true);
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
 test('doctor detects a mismatched lockfile and an installed-package version', () => {
   const report = fixture({locked: '0.14.0', installed: '0.14.0', lockRootPin: '0.14.0'});
   assert.equal(report.ok, false);
