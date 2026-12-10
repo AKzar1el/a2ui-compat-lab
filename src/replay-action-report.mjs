@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import {readFileSync} from 'node:fs';
+import {readReplayFixture} from './replay-fixture.mjs';
 import {emitReplayReport} from './report-output.mjs';
 import {installedWebCoreLabel} from './implementation-provenance.mjs';
 import {createHash} from 'node:crypto';
 import {parseJsonLines, parseJsonLinesBytes, replayV09Actions} from './replay.mjs';
 
-const steps = JSON.parse(readFileSync(new URL('../fixtures/action-v09.json', import.meta.url), 'utf8'));
+const steps = readReplayFixture(new URL('../fixtures/action-v09.json', import.meta.url));
 const raw = steps.map(step => JSON.stringify(step)).join('\n') + '\n';
 const baseline = await replayV09Actions(steps);
 const chunkTrials = [];
