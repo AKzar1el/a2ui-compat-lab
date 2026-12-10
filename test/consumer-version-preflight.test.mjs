@@ -140,6 +140,54 @@ const exactLock = {
   },
 };
 
+test('consumer manifest and lockfile preflight reject lossy JSON evidence without disclosure', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-consumer-json-'));
+  const manifest = join(dir, 'PRIVATE-MANIFEST.json');
+  const lockfile = join(dir, 'PRIVATE-LOCK.json');
+  const validManifest = JSON.stringify(pinned);
+  const validLock = JSON.stringify(exactLock);
+  const run = (manifestText, lockText) => {
+    writeFileSync(manifest, manifestText);
+    writeFileSync(lockfile, lockText);
+    return spawnSync(process.execPath,
+      [cli, '--manifest', manifest, '--protocol', 'v0.9', '--lockfile', lockfile],
+      {encoding: 'utf8', timeout: 5000});
+  };
+  const extra = (json, field) => `{${field},${json.slice(1)}`;
+  try {
+    const cases = [
+      ['manifest duplicate pin', validManifest.replace('"@a2ui/react":"0.14.0"',
+        '"@a2ui/react":"0.15.0","@a2ui/react":"0.14.0"'), validLock],
+      ['lockfile duplicate version', validManifest, validLock.replace('"version":"0.14.0"',
+        '"version":"0.15.0","version":"0.14.0"')],
+    ];
+    for (const [label, field] of [
+      ['escaped equivalent members', '"PRIVATE-KEY":1,"PRIVATE-\\u004bEY":2'],
+      ['overflow', '"PRIVATE-KEY":1e999'],
+      ['underflow', '"PRIVATE-KEY":1e-999'],
+      ['negative zero', '"PRIVATE-KEY":-0'],
+      ['excessive nesting', `"PRIVATE-KEY":${'['.repeat(256)}0${']'.repeat(256)}`],
+    ]) {
+      cases.push([`manifest ${label}`, extra(validManifest, field), validLock]);
+      cases.push([`lockfile ${label}`, validManifest, extra(validLock, field)]);
+    }
+    for (const [label, manifestText, lockText] of cases) {
+      const rejected = run(manifestText, lockText);
+      assert.equal(rejected.status, 2, label);
+      assert.equal(rejected.stdout, '', label);
+      assert.match(rejected.stderr, /input contents omitted/, label);
+      assert.doesNotMatch(rejected.stderr, /PRIVATE-|0\.15\.0/, label);
+    }
+    // Keep ordinary npm UTF-8 BOM handling and separate object scopes compatible.
+    const good = run('\uFEFF' + extra(validManifest,
+      '"meta":[{"key":0},{"key":5e-324}],"text":"1e999"'), validLock);
+    assert.equal(good.status, 0, good.stderr);
+    assert.equal(JSON.parse(good.stdout).lockfileCheck.recordedExactPair, true);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 test('optional npm v3 and v2 lockfile root and direct resolutions match exact 0.14 lane', () => {
   for (const lockfileVersion of [2, 3]) {
     const report = evaluateConsumer(pinned, 'v0.9', {...exactLock, lockfileVersion});
