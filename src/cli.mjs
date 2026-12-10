@@ -10,7 +10,7 @@ function usage() {
   console.log('a2ui-compat-lab — published A2UI SDK parity and release checks');
   console.log('  node src/cli.mjs scan [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs releases [--strict] [--json] [--out FILE]');
-  console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict] [--json] [--out FILE]');
+  console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict] [--json | --markdown] [--out FILE]');
   console.log('  node src/cli.mjs doctor [--strict] [--json] [--out FILE]  (offline install check)');
   console.log('  node src/cli.mjs --version');
   console.log('  npm test  (offline, deterministic regression tests)');
@@ -19,8 +19,8 @@ function usage() {
 
 function parseArgs(argv) {
   const verb = argv[0] ?? 'help';
-  let strict = false, json = false, out = null, before = null, after = null;
-  const known = new Set(['--strict', '--json', '--out', '--before', '--after']);
+  let strict = false, json = false, markdown = false, out = null, before = null, after = null;
+  const known = new Set(['--strict', '--json', '--markdown', '--out', '--before', '--after']);
   const seen = new Set();
   for (let i = 1; i < argv.length; i++) {
     const token = argv[i];
@@ -29,6 +29,7 @@ function parseArgs(argv) {
     seen.add(token);
     if (token === '--strict') strict = true;
     else if (token === '--json') json = true;
+    else if (token === '--markdown') markdown = true;
     else {
       // Never consume another flag as an output or comparison input path.
       const value = argv[i + 1];
@@ -40,7 +41,7 @@ function parseArgs(argv) {
       else after = value;
     }
   }
-  return {verb, strict, json, out, before, after};
+  return {verb, strict, json, markdown, out, before, after};
 }
 
 const MAX_COMPARISON_BYTES = 8 * 1024 * 1024;
@@ -103,8 +104,56 @@ function safeComparisonText(value) {
   return escaped.length <= 160 ? escaped : escaped.slice(0, 157) + '...';
 }
 
+function formatComparisonMarkdown(report) {
+  const {towardReference, awayFromReference, needsEvidenceReview} = report.migrationReview;
+  const counts = [
+    ['Common fixtures', report.comparedFixtures],
+    ['SDK decisions toward reference', towardReference.length],
+    ['SDK decisions away from reference', awayFromReference.length],
+    ['Decisions needing evidence review', needsEvidenceReview.length],
+    ['Persistent discrepancies', report.persistent.length],
+    ['Stable controls', report.stableControls],
+    ['Changed SDK decisions', report.decisionChanged.length],
+    ['Changed reference decisions', report.referenceChanged.length],
+    ['Changed categories', report.categoryChanged.length],
+    ['Changed fixture definitions', report.fixtureDefinitionChanged.length],
+    ['Added fixtures', report.addedFixtures.length],
+    ['Removed fixtures', report.removedFixtures.length],
+  ];
+  const reasons = ['missing-fixture-fingerprint', 'fixture-fingerprint-changed',
+    'reference-implementation-changed', 'reference-decision-changed', 'sdk-label-unchanged'];
+  const lines = [
+    '# A2UI SDK migration review', '',
+    '**' + (report.ok ? 'MATCH' : 'DRIFT') + '**', '',
+    '- SDK implementation label changed: ' + (report.webCoreImplementationChanged ? 'yes' : 'no'),
+    '- Reference implementation label changed: ' + (report.referenceImplementationChanged ? 'yes' : 'no'),
+    '', '| Evidence | Count |', '| --- | ---: |',
+    ...counts.map(([label, count]) => '| ' + label + ' | ' + count + ' |'),
+    '', '## Evidence review reasons', '',
+    '| Reason | Fixtures |', '| --- | ---: |',
+    ...reasons.map(reason => '| ' + reason + ' | ' +
+      needsEvidenceReview.filter(item => item.reasons.includes(reason)).length + ' |'),
+    '', 'Counts can overlap; observed transitions are not causal proof.', '',
+    '## Next steps', '',
+  ];
+  if (awayFromReference.length) lines.push('- Investigate decisions away from the reference before upgrading.');
+  if (towardReference.length) lines.push('- Review decisions toward the reference before changing the pinned baseline.');
+  if (needsEvidenceReview.length || report.referenceImplementationChanged ||
+      report.fixtureDefinitionChanged.length || report.addedFixtures.length || report.removedFixtures.length)
+    lines.push('- Repeat both scans with identical fixture inputs and reference configuration.');
+  if (report.categoryChanged.length)
+    lines.push('- Review changed fixture category metadata before accepting the comparison.');
+  if (report.webCoreImplementationChanged || needsEvidenceReview.some(item => item.reasons.includes('sdk-label-unchanged')))
+    lines.push('- Verify exact installed SDK versions and the execution environment.');
+  if (report.ok) lines.push('- No drift was observed in the supplied scans; this does not certify broader compatibility.');
+  lines.push('- Keep the original JSON evidence locally for fixture-level review; this summary omits input identifiers, labels, paths and digests.');
+  return lines.join('\n') + '\n';
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.markdown && (args.verb !== 'compare' || args.json))
+    throw new Error('--markdown is compare-only and cannot be combined with --json');
   if (args.verb === 'help' || args.verb === '--help') return usage();
   if (args.verb === '--version' || args.verb === 'version') {
     if (args.strict || args.json || args.out || args.before || args.after)
@@ -137,6 +186,7 @@ async function main() {
     report = inspectInstallation();
   }
   const ok = args.verb === 'scan' ? report.baseline.ok : report.ok;
+  const markdown = args.markdown ? formatComparisonMarkdown(report) : null;
   if (args.out) {
     const target = resolve(args.out);
     // Keep distinct stages: EEXIST during parent creation is NOT an existing
@@ -148,7 +198,7 @@ async function main() {
     }
     // Exclusive creation prevents overwriting old evidence or symlink targets.
     try {
-      writeFileSync(target, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
+      writeFileSync(target, markdown ?? (JSON.stringify(report, null, 2) + '\n'), {flag: 'wx'});
     } catch (error) {
       if (error?.code === 'EEXIST')
         throw new Error((args.verb === 'compare' ? 'Comparison' : 'Report') +
@@ -157,7 +207,8 @@ async function main() {
     }
     console.error('Wrote report');
   }
-  if (args.json) console.log(JSON.stringify(report, null, 2));
+  if (args.markdown) process.stdout.write(markdown);
+  else if (args.json) console.log(JSON.stringify(report, null, 2));
   else if (args.verb === 'scan') {
     console.log('A2UI published SDK parity: ' + report.fixtureCount + ' cases, ' +
       report.divergenceCount + ' discrepancies; baseline ' + (ok ? 'MATCH' : 'DRIFT'));

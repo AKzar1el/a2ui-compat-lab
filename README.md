@@ -225,6 +225,14 @@ node src/cli.mjs compare --before out/before.json --after out/after.json --stric
 
 The comparison also includes `migrationReview` and a matching human-readable triage. `towardReference` and `awayFromReference` list observed SDK decision changes only when both fixture fingerprints are present and equal, the recorded reference implementation and decision agree, and the recorded SDK labels differ. These are review candidates, not proof of an upstream fix or regression. `needsEvidenceReview` lists decision transitions with explicit reason codes: `missing-fixture-fingerprint`, `fixture-fingerprint-changed`, `reference-implementation-changed`, `reference-decision-changed` or `sdk-label-unchanged`. Re-run both scans with the same fixture inputs and reference configuration to resolve confounded evidence; for an unchanged SDK label, check the installed version and execution environment. Added/removed fixtures, category drift and version-only drift remain visible in their existing fields. The new triage is additive and does not change strict exit codes or update baselines.
 
+For pull-request or CI review, generate a reduced Markdown summary from the same saved scans:
+
+```bash
+node src/cli.mjs compare --before out/before.json --after out/after.json --strict --markdown --out out/migration-review.md
+```
+
+`--markdown` is compare-only and mutually exclusive with `--json`. It reports match/drift, decision and evidence-review counts, provenance-label changes, and suggested next steps without input fixture IDs, raw labels, paths, or fingerprints. Counts may still disclose sensitive aggregate metadata; review before sharing. The Markdown file is created exclusively, and strict exit codes remain 0 (match), 1 (drift), and 2 (invalid input or output error). Keep the original JSON scans for fixture-level review.
+
 Saved scan comparison JSON includes `beforeScanSha256` and `afterScanSha256`, the SHA-256 digests of the exact bytes parsed from each input, with the 8 MiB limit enforced on the read itself. Formatting-only changes affect these digests but do not count as semantic drift. These fields associate archived comparisons with their inputs; they do not authenticate SDK execution or prove that a concurrently modified file was a stable snapshot.
 
 Comparison exports only the two validated implementation provenance fields (`webCore` and `reference`) in its `before` and `after` objects. Both labels must be nonempty, single-line strings without surrounding whitespace, control characters or invisible Unicode formatting characters. Ambiguous labels are rejected rather than normalized, even when both reports contain the same malformed label. Unknown implementation metadata is neither copied into the comparison nor treated as decision drift; it still contributes to the source-byte digests. The documented fields themselves remain caller-supplied evidence, not authenticated or automatically anonymized values.
