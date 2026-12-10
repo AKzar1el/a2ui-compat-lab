@@ -4,6 +4,7 @@ import {Catalog} from '@a2ui/web_core/catalog';
 import {isFixtureId, validateScan} from './compare.mjs';
 import {fixtureFingerprint} from './fixture-fingerprint.mjs';
 import {installedPackageVersion} from './implementation-provenance.mjs';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const fixturesPath = new URL('../fixtures/catalog-cases.json', import.meta.url);
 const baselinePath = new URL('../baselines/expected.json', import.meta.url);
@@ -23,12 +24,23 @@ function validateCases(cases) {
   return cases;
 }
 
-export function getCases() {
-  return validateCases(JSON.parse(readFileSync(fixturesPath, 'utf8')));
+function readLocalJson(path, label) {
+  try {
+    const contents = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(readFileSync(path));
+    const data = JSON.parse(contents);
+    assertUniqueJsonMembers(contents, label + ' JSON');
+    return data;
+  } catch {
+    throw new Error('Invalid local ' + label + ' JSON; input contents omitted');
+  }
 }
 
-export function getBaseline() {
-  return JSON.parse(readFileSync(baselinePath, 'utf8'));
+export function getCases(path = fixturesPath) {
+  return validateCases(readLocalJson(path, 'fixture'));
+}
+
+export function getBaseline(path = baselinePath) {
+  return readLocalJson(path, 'baseline');
 }
 
 function categoryFor(baseline, fixtureIds) {
@@ -105,7 +117,7 @@ export function checkBaseline(report, baseline = getBaseline()) {
   const actual = [...report.divergenceIds].sort();
   const observedWebCoreVersion = report.implementations?.webCore ?? null;
   const expectedReferenceImplementation = 'Ajv ' +
-    JSON.parse(readFileSync(manifestPath, 'utf8')).dependencies.ajv + referenceConfiguration;
+    readLocalJson(manifestPath, 'manifest').dependencies.ajv + referenceConfiguration;
   const observedReferenceImplementation = report.implementations.reference;
   const ok = report.fixtureCount === baseline.cases && JSON.stringify(actual) === JSON.stringify(expected) &&
     observedWebCoreVersion === baseline.webCoreVersion &&
