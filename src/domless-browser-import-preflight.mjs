@@ -2,9 +2,9 @@
 // Probes published package entrypoints under Node's browser condition without a DOM.
 // This is a portability signal, not a React Native or Hermes runtime simulation.
 import {spawnSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {readManifest} from './consumer-version-preflight.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 // The proposed upstream v1 API must expose usable component, function and theme entrypoints.
@@ -101,13 +101,16 @@ export function summarizeDomlessReadiness(cases) {
 export function inspectPublishedBrowserImports(installRoot = ROOT) {
   // A direct SDK install is required: never attribute an ancestor's package
   // metadata to a consumer whose dependency graph was not verified.
-  const manifest = JSON.parse(readFileSync(resolve(installRoot, 'package.json'), 'utf8'));
+  const manifest = readManifest(resolve(installRoot, 'package.json'));
   const declared = ['dependencies', 'devDependencies', 'peerDependencies']
-    .some(section => typeof manifest[section]?.['@a2ui/web_core'] === 'string');
+    .some(section => {
+      const declaration = manifest?.[section]?.['@a2ui/web_core'];
+      return typeof declaration === 'string' && declaration.trim().length > 0;
+    });
   if (!declared) throw new Error('Missing direct web_core declaration');
-  const packageInfo = JSON.parse(readFileSync(
-    resolve(installRoot, 'node_modules/@a2ui/web_core/package.json'), 'utf8'));
-  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(packageInfo.version))
+  const packageInfo = readManifest(resolve(installRoot, 'node_modules/@a2ui/web_core/package.json'));
+  if (packageInfo?.name !== '@a2ui/web_core' || typeof packageInfo.version !== 'string' ||
+      !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(packageInfo.version))
     throw new Error('Invalid installed SDK version');
   const cases = ENTRIES.map(({name, specifier}) => ({
     name, state: probeImport(specifier, installRoot),
