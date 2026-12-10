@@ -211,6 +211,38 @@ test('invalid, mixed-generation, oversized and malformed local input fail withou
     assert.match(badFlags.stderr, /Usage:/);
   }));
 
+const ambiguousCaptureFrames = [
+  ['duplicate component member', '{"version":"1.0","updateComponents":{"components":[{"component":"Text","text":{"path":"PRIVATE-PATH"},"text":"literal"}]}}'],
+  ['escaped-equivalent member', '{"version":"1.0","updateDataModel":{"value":{"PRIVATE-KEY":1,"\\u0050RIVATE-KEY":2}}}'],
+  ['transport BOM', '\ufeff' + JSON.stringify(surface)],
+  ['numeric overflow', '{"version":"1.0","updateDataModel":{"value":1e999}}'],
+  ['numeric underflow', '{"version":"1.0","updateDataModel":{"value":1e-999}}'],
+  ['negative zero', '{"version":"1.0","updateDataModel":{"value":-0}}'],
+  ['excessive nesting', '{"version":"1.0","updateDataModel":{"value":' + '['.repeat(256) + '0' + ']'.repeat(256) + '}}'],
+];
+
+for (const [label, frame] of ambiguousCaptureFrames) {
+  test('v1 preflight rejects ' + label + ' before issuing an advisory', () => inTemp(dir => {
+    const input = join(dir, 'PRIVATE-CAPTURE.jsonl');
+    const raw = Buffer.from(frame + '\n');
+    writeFileSync(input, raw);
+    const run = invoke(input, ['--strict']);
+    assert.equal(run.status, 2, run.stdout + run.stderr);
+    assert.equal(run.stdout, '');
+    assert.match(run.stderr, /contents omitted/);
+    assert.doesNotMatch(run.stderr, /PRIVATE-|a2ui-v1-preflight-/);
+    assert.throws(() => parseCapture(raw));
+  }));
+}
+
+test('v1 preflight preserves valid CRLF framing, strings and distinct object scopes', () => {
+  const messages = [surface, components([{path: '/name'}, {path: '/other'}, '\ufeff1e999 { }']),
+    {...model, updateDataModel: {...model.updateDataModel, value: [0, 5e-324, {x: 1}, {x: 2}]}}];
+  const raw = Buffer.from(messages.map(JSON.stringify).join('\r\n') + '\r\n');
+  assert.deepEqual(parseCapture(raw), messages);
+  assert.equal(inspectV1TextBindings(parseCapture(raw)).candidateCount, 2);
+});
+
 test('the actual pinned published v1 core treats old path as literal, not as binding', () => {
   function resolveText(text) {
     const processor = new v1.MessageProcessor([v1.basicCatalog], undefined, {

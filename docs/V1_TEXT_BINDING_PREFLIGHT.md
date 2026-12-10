@@ -23,6 +23,11 @@ candidate when opt-in is active. The default report remains schemaVersion 1.
 
 Input must be newline-terminated JSONL, 1 byte to 1 MiB, at most 1,000
 surface messages, each at most 128 KiB, with protocol version exactly 1.0.
+Frames must use valid UTF-8 without a transport BOM. Duplicate object members
+(including escape-equivalent names), nesting beyond 256 containers, numeric
+overflow, nonzero underflow to zero and negative zero are rejected before
+inspection, even in fields outside the advisory scope. Invalid captures exit 2
+without an advisory or input contents. This is not arbitrary-precision validation.
 Only createSurface, updateComponents, updateDataModel, and deleteSurface
 message envelopes are accepted. The scan considers Text entries in both
 createSurface.components (when provided inline at surface creation) and

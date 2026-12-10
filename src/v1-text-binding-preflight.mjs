@@ -5,6 +5,7 @@
 import {readFileSync, statSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const MAX_CAPTURE_BYTES = 1024 * 1024;
 const MAX_FRAME_BYTES = 128 * 1024;
@@ -221,8 +222,13 @@ export function parseCapture(raw) {
   }
   if (start !== raw.length || frames === 0)
     throw new Error('Capture must end in a JSONL newline');
-  const text = new TextDecoder('utf-8', {fatal: true}).decode(raw);
-  return text.split('\n').slice(0, -1).map(line => JSON.parse(line));
+  // Preserve a transport BOM so JSON.parse rejects it instead of silently stripping it.
+  const text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(raw);
+  return text.split('\n').slice(0, -1).map(line => {
+    const message = JSON.parse(line);
+    assertUniqueJsonMembers(line, 'Capture JSON');
+    return message;
+  });
 }
 
 function main(args) {
