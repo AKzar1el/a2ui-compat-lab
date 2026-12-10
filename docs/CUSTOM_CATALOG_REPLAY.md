@@ -84,3 +84,40 @@ DOM identity, and a basic-catalog negative control with recovery. Expected
 negative-control SDK errors are distinct from the zero-error positive path.
 No arbitrary functions are loaded from captures. This is a regression
 example, not security isolation certification. Exact-head CI is required.
+
+## Saved custom-catalog JSONL recovery summary
+
+For developer-owned v0.9 message captures, the opt-in helper
+`src/trusted-catalog-capture.mjs` bridges raw UTF-8 JSONL and explicit trusted
+catalog registration to a privacy-reduced structural recovery report.
+Use a trusted local catalog constructed by your own application code:
+
+```js
+import {readFileSync} from 'node:fs';
+import {summarizeTrustedCatalogCapture} from './src/trusted-catalog-capture.mjs';
+// Import or construct your own trusted published-SDK v0.9 Catalog here.
+const report = summarizeTrustedCatalogCapture(readFileSync('PRIVATE.jsonl'), {
+  trustedCatalogs: [customCatalog],
+  verifyChunks: true,
+});
+console.log(JSON.stringify(report, null, 2));
+if (report.rejectedCount || report.halted) process.exitCode = 1;
+```
+
+Run in the Lab's pinned Node 22+ / SDK 0.15.0 environment after the normal
+offline-capable dependency setup. The helper accepts 1-200 newline-terminated
+messages (one explicit v0.9 operation per line, up to 512 KiB total).
+It does not load catalog code or URLs from the capture. A missing catalog is
+reported as a rejected event, and a rejected event that observably mutates
+state halts replay. Do not equate safe continuation with a passing capture.
+
+The returned report includes frame counts, applied/rejected counts,
+operation names, observed surface/component counts and recovery outcomes.
+It omits component/surface/catalog identifiers, raw state, action values
+and SDK error messages. Optional byte trials at 1, 7 and 57 bytes compare
+the complete private SDK trace in memory before returning the reduced view.
+Use deterministic trusted catalogs for those repeated trials; catalog code
+can have its own logging or side effects, which the helper does not sandbox.
+Inspect structural counts before sharing. This is headless SDK recovery
+evidence, not DOM rendering, actual application action clicks or official
+conformance. Existing capture CLI and report schemas are unchanged.
