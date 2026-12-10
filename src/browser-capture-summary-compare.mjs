@@ -4,6 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {lstatSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const USAGE = 'Usage: node src/browser-capture-summary-compare.mjs (--before OLD.json | --before-capture PRIVATE-OLD.jsonl) (--after NEW.json | --after-capture PRIVATE-NEW.jsonl) [--action-plan SAVED-VETTED-REPORT.json] [--compare-actions] [--compare-rendered-text] [--compare-button-state] [--compare-button-a11y] [--compare-button-focus] [--compare-button-geometry] [--strict] [--format json|markdown|junit] [--out NEW-DIFF.json|summary.md|report.xml]';
 const MAX_BYTES = 256 * 1024;
@@ -326,7 +327,9 @@ function readReport(path) {
     if (!info.isFile() || info.size < 1 || info.size > MAX_BYTES) throw invalid();
     const bytes = readFileSync(path);
     const json = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
-    return JSON.parse(json);
+    const report = JSON.parse(json);
+    assertUniqueJsonMembers(json, 'Browser summary JSON');
+    return report;
   } catch {
     throw invalid();
   }

@@ -34,6 +34,37 @@ const report = () => ({
   note: 'Real local Chromium renderer; counts/operation order only, not anonymity or SDK parity',
 });
 
+test('saved browser summaries refuse ambiguous or lossy JSON evidence', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-browser-summary-json-'));
+  try {
+    const good = join(dir, 'good.json');
+    const bad = join(dir, 'bad.json');
+    const out = join(dir, 'comparison.json');
+    const valid = JSON.stringify(report());
+    writeFileSync(good, valid);
+    const control = spawnSync(process.execPath, [script, '--before', good, '--after', good, '--strict'], {encoding: 'utf8'});
+    assert.equal(control.status, 0, control.stderr);
+    for (const contents of [
+      valid.replace('"schemaVersion":1', '"schemaVersion":0,"schemaVersion":1'),
+      valid.replace('"operation":"createSurface"', '"operation":"PRIVATE_SUMMARY_MARKER","\\u006fperation":"createSurface"'),
+      valid.replace('"actionCount":0', '"actionCount":1e-400'),
+      valid.replace('"actionCount":0', '"actionCount":-0'),
+    ]) {
+      assert.notEqual(contents, valid);
+      writeFileSync(bad, contents);
+      for (const [before, after] of [[good, bad], [bad, good], [bad, bad]]) {
+        const result = spawnSync(process.execPath, [script, '--before', before, '--after', after, '--strict', '--out', out], {encoding: 'utf8'});
+        assert.equal(result.status, 2, result.stderr);
+        assert.equal(result.stdout, '');
+        assert.doesNotMatch(result.stderr, /PRIVATE_SUMMARY_MARKER/);
+        assert.throws(() => readFileSync(out), {code: 'ENOENT'});
+      }
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 test('direct two-private-capture CLI mode requires both captures and stays mutually exclusive', () => {
   const parsed = parseBrowserCaptureSummaryCompareOptions([
     '--before-capture', 'old.jsonl', '--after-capture', 'new.jsonl', '--strict',
