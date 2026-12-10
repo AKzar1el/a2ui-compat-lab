@@ -3,10 +3,23 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {hasNetworkResolution, hasIntegrityMetadata} from './lock-evidence.mjs';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const path = new URL('../fixtures/release-pairs.json', import.meta.url);
 const probeName = 'a2ui-compat-lab-clean-install';
 const probeVersion = '0.0.0';
+
+function parseReleaseEvidence(input, label) {
+  try {
+    const contents = typeof input === 'string' ? input :
+      new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(input);
+    const data = JSON.parse(contents);
+    assertUniqueJsonMembers(contents, label);
+    return data;
+  } catch {
+    throw new Error('Invalid ' + label + ' JSON evidence; input contents omitted');
+  }
+}
 
 // npm can mention ERESOLVE in advisory text even when the actual error is a
 // registry failure. Only its error-code line (or a legacy error heading) is
@@ -19,7 +32,7 @@ const infrastructureCodes = new Set([
 
 function hasExpectedResolution({packages, readLockfile}) {
   try {
-    const lock = JSON.parse(readLockfile());
+    const lock = parseReleaseEvidence(readLockfile(), 'release lockfile');
     const root = lock?.packages?.[''];
     if (![2, 3].includes(lock?.lockfileVersion) || lock.name !== probeName ||
         lock.version !== probeVersion || root?.name !== probeName || root.version !== probeVersion ||
@@ -79,7 +92,9 @@ function nextAction(kind) {
   return null;
 }
 
-export function getReleaseCases(manifest = JSON.parse(readFileSync(path, 'utf8'))) {
+export function getReleaseCases(manifest = readFileSync(path)) {
+  if (typeof manifest === 'string' || Buffer.isBuffer(manifest))
+    manifest = parseReleaseEvidence(manifest, 'release-matrix');
   // A zero-case matrix would make probeAllReleases().ok true without probing any SDK.
   if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.cases) ||
       manifest.cases.length < 1 || manifest.cases.length > 32)
@@ -134,7 +149,7 @@ export function probeRelease(item, options = {}) {
     const combined = (result.stderr || '') + '\n' + (result.stdout || '');
     const classification = classifyInstallResult(result, {
       packages: item.packages,
-      readLockfile: () => readFileSync(join(root, 'package-lock.json'), 'utf8'),
+      readLockfile: () => readFileSync(join(root, 'package-lock.json')),
     });
     return {id: item.id, packages: item.packages, expected: item.expected, observed: classification.observed,
       matchesExpectation: classification.observed === item.expected, exitCode: result.status,

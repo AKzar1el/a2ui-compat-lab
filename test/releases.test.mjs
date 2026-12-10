@@ -51,6 +51,24 @@ test('release matrix rejects duplicate or malformed cases before npm is invoked'
   assert.throws(() => getReleaseCases(manifest([{...first, expected: 'unknown'}])), /release.matrix/i);
 });
 
+test('raw release matrix evidence rejects ambiguous JSON before any probe', () => {
+  const cases = getReleaseCases();
+  const valid = JSON.stringify({schemaVersion: 1, cases});
+  for (const raw of [
+    valid.replace('"schemaVersion":1', '"schemaVersion":2,"schemaVersion":1'),
+    valid.replace('"schemaVersion":1', '"schemaVersion":2,"schema\\u0056ersion":1'),
+    '\uFEFF' + valid,
+    ...['1e400', '1e-400', '-0', '['.repeat(256) + '1' + ']'.repeat(256)]
+      .map(value => valid.replace('{', '{"ignored":' + value + ',')),
+    Buffer.concat([Buffer.from('{"ignored":"'), Buffer.from([0xff]), Buffer.from('",' + valid.slice(1))]),
+  ]) {
+    assert.throws(() => getReleaseCases(raw), /release.matrix.*input contents omitted/i);
+  }
+  const control = valid.replace('{', '{"ignored":{"one":{"n":"1e400"},"two":{"n":5e-324}},');
+  assert.deepEqual(getReleaseCases(control), cases);
+  assert.deepEqual(getReleaseCases(Buffer.from(control)), cases);
+});
+
 test('release matrix requires canonical stable npm version pins for every package', () => {
   const first = getReleaseCases()[0];
   const manifest = version => ({schemaVersion: 1, cases: [{...first,
@@ -141,6 +159,23 @@ test('a successful npm probe requires a fresh lockfile with the exact direct pac
   const invalid = {observed: 'infrastructure-error', failureKind: 'invalid-resolution-evidence', npmErrorCode: null};
   assert.deepEqual(classify(() => { throw new Error('missing lockfile'); }), invalid);
   assert.deepEqual(classify(() => '{'), invalid);
+  const rawLock = JSON.stringify(lock);
+  for (const raw of [
+    rawLock.replace('"lockfileVersion":3', '"lockfileVersion":1,"lockfileVersion":3'),
+    rawLock.replace('"lockfileVersion":3', '"lockfileVersion":1,"lockfile\\u0056ersion":3'),
+    rawLock.replace(`"@a2ui/react":"${packages['@a2ui/react']}"`,
+      `"@a2ui/react":"0.0.0","@a2ui/react":"${packages['@a2ui/react']}"`),
+    '\uFEFF' + rawLock,
+    ...['1e400', '1e-400', '-0', '['.repeat(256) + '1' + ']'.repeat(256)]
+      .map(value => rawLock.replace('{', '{"ignored":' + value + ',')),
+    Buffer.concat([Buffer.from('{"ignored":"'), Buffer.from([0xff]), Buffer.from('",' + rawLock.slice(1))]),
+  ]) {
+    assert.deepEqual(classify(() => raw), invalid);
+  }
+  const control = rawLock.replace('{', '{"ignored":{"one":{"n":"1e400"},"two":{"n":5e-324}},');
+  for (const raw of [control, Buffer.from(control)]) {
+    assert.deepEqual(classify(() => raw), {observed: 'resolves', failureKind: null, npmErrorCode: null});
+  }
   for (const mutate of [
     copy => { copy.lockfileVersion = 1; },
     copy => { copy.name = 'foreign-project'; },
