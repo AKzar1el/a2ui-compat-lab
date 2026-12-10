@@ -235,6 +235,8 @@ The Lab's `doctor` also rejects direct lockfile entries with a conflicting expli
 
 The offline doctor also uses the release probe's direct package resolution checks: a missing or invalid HTTP(S) resolution URL fails with `lock-invalid-resolution`, and missing or malformed SHA integrity metadata fails with `lock-invalid-integrity`. Registry mirrors and legacy SHA-1 metadata are supported. This does not fetch packages, establish registry identity or verify installed bytes.
 
+The doctor rejects ambiguous or lossy JSON in the project manifest, lockfile and installed direct-package manifests: invalid UTF-8, BOMs, duplicate object members (including escaped equivalents), overflow, underflow to zero, negative zero and excessive nesting. These are reported as `invalid-json` (or `install-invalid-json` for an installed package), without copying parser excerpts. This is an evidence-format check, not arbitrary-precision numeric validation.
+
 Dependency names containing path aliases (such as `.`), trailing-dot segments, Windows reserved device names or trailing control characters fail with `invalid-package-name` before that package's installed metadata is read. This is a portable lexical path check, not filesystem link or package-content verification.
 
 The supported Node engine minimum uses canonical numeric components (`>=22`, `>=22.12` or `>=22.12.0`). Leading zeroes and components exceeding JavaScript's safe integer range fail the offline Node check rather than being silently normalized or rounded.
