@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import {readFileSync} from 'node:fs';
+import {readReplayFixture} from './replay-fixture.mjs';
 import {emitReplayReport} from './report-output.mjs';
 import {installedWebCoreLabel} from './implementation-provenance.mjs';
 import {createHash} from 'node:crypto';
 import {parseJsonLines, replayV09Recoverable} from './replay.mjs';
 
-const messages = JSON.parse(readFileSync(new URL('../fixtures/recovery-v09.json', import.meta.url), 'utf8'));
+const messages = readReplayFixture(new URL('../fixtures/recovery-v09.json', import.meta.url));
 const raw = messages.map(message => JSON.stringify(message)).join('\n') + '\n';
 const baseline = replayV09Recoverable(messages);
 const rejectedIndices = baseline.events.filter(event => event.outcome === 'rejected').map(event => event.index);

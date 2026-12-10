@@ -12,9 +12,24 @@ const scripts = [
   'recovery-report.mjs',
 ];
 
-function invoke(script, args) {
+function invoke(script, args, fixtureOverride) {
   const cli = fileURLToPath(new URL('../src/' + script, import.meta.url));
-  const result = spawnSync(process.execPath, [cli, ...args], {
+  const preload = fixtureOverride ? ['--import=data:text/javascript;base64,' + Buffer.from(
+    // Intercept only this fixture read in the child process; never modify tracked fixtures.
+    `import fs from 'node:fs';
+     import {syncBuiltinESMExports} from 'node:module';
+     const original = fs.readFileSync;
+     fs.readFileSync = function(path, options) {
+       if (path instanceof URL && path.href === ${JSON.stringify(fixtureOverride.url.href)}) {
+         const bytes = Buffer.from(${JSON.stringify(fixtureOverride.bytes.toString('base64'))}, 'base64');
+         const encoding = typeof options === 'string' ? options : options?.encoding;
+         return encoding ? bytes.toString(encoding) : bytes;
+       }
+       return original.apply(this, arguments);
+     };
+     syncBuiltinESMExports();`
+  ).toString('base64')] : [];
+  const result = spawnSync(process.execPath, [...preload, cli, ...args], {
     encoding: 'utf8', timeout: 10000, maxBuffer: 2 * 1024 * 1024,
   });
   if (result.error) throw result.error;
@@ -22,6 +37,41 @@ function invoke(script, args) {
 }
 
 for (const script of scripts) {
+  test(script + ' rejects ambiguous raw fixture evidence before publication', () => {
+    const fixture = {
+      'replay-report.mjs': 'lifecycle-v09.json',
+      'replay-action-report.mjs': 'action-v09.json',
+      'recovery-report.mjs': 'recovery-v09.json',
+    }[script];
+    const url = new URL('../fixtures/' + fixture, import.meta.url);
+    const original = readFileSync(url, 'utf8');
+    const insert = member => Buffer.from(original.replace('"surfaceId":', member + ',"surfaceId":'));
+    const dir = mkdtempSync(join(tmpdir(), 'a2ui-fixture-evidence-'));
+    try {
+      const output = join(dir, 'report.json');
+      const cases = [
+        ['duplicate', insert('"surfaceId":"PRIVATE_FIXTURE_SENTINEL"')],
+        ['escaped duplicate', insert('"\\u0073urfaceId":"PRIVATE_FIXTURE_SENTINEL"')],
+        ['overflow', insert('"PRIVATE_FIXTURE_SENTINEL":1e999')],
+        ['underflow', insert('"PRIVATE_FIXTURE_SENTINEL":1e-999')],
+        ['negative zero', insert('"PRIVATE_FIXTURE_SENTINEL":-0')],
+        ['depth', insert('"PRIVATE_FIXTURE_SENTINEL":' + '['.repeat(256) + '0' + ']'.repeat(256))],
+        ['BOM', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(original)])],
+        ['invalid UTF-8', Buffer.concat([Buffer.from([0xff]), Buffer.from(original)])],
+      ];
+      for (const [label, bytes] of cases) {
+        const result = invoke(script, ['--out', output], {url, bytes});
+        assert.equal(result.status, 1, label + ': expected invalid fixture to fail');
+        assert.equal(result.stdout, '');
+        assert.match(result.stderr, /Invalid bundled replay fixture JSON; input contents omitted/);
+        assert.doesNotMatch(result.stderr, /PRIVATE_FIXTURE_SENTINEL/);
+        assert.equal(existsSync(output), false, label + ': invalid evidence must not be written');
+      }
+    } finally {
+      rmSync(dir, {recursive: true, force: true});
+    }
+  });
+
   test(script + ' preserves existing evidence and rejects ambiguous output flags', () => {
     const dir = mkdtempSync(join(tmpdir(), 'a2ui-fixture-output-'));
     try {
