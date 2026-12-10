@@ -208,6 +208,8 @@ Each new scan row includes `fixtureSha256`, the SHA-256 of the UTF-8 JSON serial
 
 Custom fixture suites must contain at least one case. Fixture inputs must survive a JSON serialization round trip without changing their JavaScript data values: for example, `undefined`, non-finite numbers, negative zero, sparse arrays, `BigInt`, and cyclic structures are rejected instead of being silently dropped or coerced. Ordinary JSON fixture fingerprints remain unchanged. This check is for trusted local fixture data, not a sandbox for executable JavaScript objects.
 
+The TypeScript scan and Python parity runner also validate the local fixture suite, expected baseline and reference-version manifest before using their JSON values. Invalid UTF-8, duplicate object members (including escaped-equivalent names), numeric overflow, underflow to zero, negative zero and excessive nesting fail closed rather than silently changing the evidence. This does not provide arbitrary-precision numeric parsing or signed provenance.
+
 ```bash
 node src/cli.mjs scan --strict --out out/before.json
 # After a deliberate package upgrade and npm ci:

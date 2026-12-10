@@ -70,6 +70,25 @@ def unique_json_object(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
+def parse_evidence_json(contents: str, label: str) -> object:
+    try:
+        data = json.loads(contents, parse_constant=reject_non_json_constant,
+                          parse_float=parse_scan_float, parse_int=parse_scan_int,
+                          object_pairs_hook=unique_json_object)
+        check_json_depth(data)
+        return data
+    except (ValueError, RecursionError):
+        raise ParityEvidenceError(label + " JSON is invalid; input contents omitted") from None
+
+
+def read_local_evidence(path: Path, label: str) -> tuple[object, str]:
+    try:
+        contents = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        raise ParityEvidenceError(label + " JSON is invalid; input contents omitted") from None
+    return parse_evidence_json(contents, label), contents
+
+
 def read_scan_report(path: Path) -> tuple[dict, str]:
     # Match the saved-scan comparison limit and never expose private paths or JSON in CLI errors.
     try:
@@ -94,15 +113,9 @@ def read_scan_report(path: Path) -> tuple[dict, str]:
         contents = data.decode("utf-8")
     except UnicodeDecodeError:
         raise ParityEvidenceError("TypeScript scan JSON contains invalid UTF-8; input contents omitted") from None
-    try:
-        report = json.loads(contents, parse_constant=reject_non_json_constant,
-                            parse_float=parse_scan_float, parse_int=parse_scan_int,
-                            object_pairs_hook=unique_json_object)
-        check_json_depth(report)
-        # Hash the same bounded bytes that were parsed, not a second file read.
-        return report, hashlib.sha256(data).hexdigest()
-    except (ValueError, RecursionError):
-        raise ParityEvidenceError("TypeScript scan JSON is invalid; input contents omitted") from None
+    report = parse_evidence_json(contents, "TypeScript scan")
+    # Hash the same bounded bytes that were parsed, not a second file read.
+    return report, hashlib.sha256(data).hexdigest()
 
 
 def write_parity_report(path: Path, report: dict) -> None:
@@ -192,10 +205,9 @@ def validate_ts_report(ts: dict, cases: list, baseline: dict, ajv_version: str,
 
 def run(ts_report_path: Path) -> dict:
     base = Path(__file__).resolve().parent.parent
-    fixture_text = (base / "fixtures" / "catalog-cases.json").read_text(encoding="utf-8")
-    cases = json.loads(fixture_text)
-    baseline = json.loads((base / "baselines" / "expected.json").read_text(encoding="utf-8"))
-    manifest = json.loads((base / "package.json").read_text(encoding="utf-8"))
+    cases, fixture_text = read_local_evidence(base / "fixtures" / "catalog-cases.json", "Local fixture")
+    baseline, _ = read_local_evidence(base / "baselines" / "expected.json", "Local baseline")
+    manifest, _ = read_local_evidence(base / "package.json", "Local manifest")
     python_version = version("a2ui-core")
     if python_version != baseline["pythonCoreVersion"]:
         raise ParityEvidenceError("Installed Python A2UI Core version does not match the baseline")

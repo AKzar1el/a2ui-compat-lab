@@ -3,9 +3,42 @@ import assert from 'node:assert/strict';
 import {evaluate, checkBaseline, getBaseline, getCases} from '../src/differential.mjs';
 import {fixtureFingerprint} from '../src/fixture-fingerprint.mjs';
 import {createHash} from 'node:crypto';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 const report = evaluate();
 const check = checkBaseline(report);
+
+test('local fixture and baseline readers reject lossy JSON before normalization', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-local-evidence-'));
+  try {
+    const file = join(dir, 'candidate.json');
+    for (const [read, wrap] of [
+      [getCases, value => `[["candidate",{},${value}]]`],
+      [getBaseline, value => `{"cases":1,"metadata":${value}}`],
+    ]) {
+      for (const value of ['{"private-marker":1,"private-marker":2}',
+        '{"x":1,"\\u0078":2}', '1e400', '1e-400', '-0',
+        '['.repeat(257) + '0' + ']'.repeat(257)]) {
+        writeFileSync(file, wrap(value));
+        assert.throws(() => read(file), error => /invalid.*JSON/i.test(error.message) &&
+          !error.message.includes('private-marker'));
+      }
+      const badUtf8 = Buffer.from(wrap('"x"'));
+      badUtf8[badUtf8.indexOf(0x78)] = 0xff;
+      writeFileSync(file, badUtf8);
+      assert.throws(() => read(file), /invalid.*JSON/i);
+      writeFileSync(file, '\uFEFF' + wrap('0'));
+      assert.throws(() => read(file), /invalid.*JSON/i);
+      const valid = wrap('{"first":{"x":0},"second":{"x":5e-324},"text":"-0"}');
+      writeFileSync(file, valid);
+      assert.deepEqual(read(file), JSON.parse(valid));
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
 
 test('25 real published A2UI SDK fixtures retain their pinned baseline', () => {
   assert.equal(getCases().length, 25);

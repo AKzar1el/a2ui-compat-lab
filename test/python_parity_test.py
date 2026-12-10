@@ -38,6 +38,28 @@ class PythonParityEvidenceTest(unittest.TestCase):
         self.assertEqual(len(result["crossSdkDisagreements"]), 9)
         self.assertEqual(result["pythonCoreVersion"], "0.5.0")
 
+    def test_local_fixture_baseline_and_manifest_reject_lossy_evidence(self):
+        original_read = Path.read_text
+        for name, old, new in (
+            ("catalog-cases.json", '"type":"object"', '"type":"private-marker","type":"object"'),
+            ("expected.json", '"cases": 25', '"cases": 99,"cases": 25'),
+            ("package.json", '"ajv": "8.20.0"', '"ajv":"private-marker","ajv": "8.20.0"'),
+            ("expected.json", '"cases": 25', '"cases":25,"extra":1e-400'),
+            ("expected.json", '"cases": 25', '"cases":25,"extra":-0'),
+            ("expected.json", '"cases": 25', '"cases":25,"extra":1e400'),
+        ):
+            with self.subTest(name=name, replacement=new):
+                def read_candidate(path, *args, **kwargs):
+                    contents = original_read(path, *args, **kwargs)
+                    if path.name == name:
+                        self.assertIn(old, contents)
+                        return contents.replace(old, new, 1)
+                    return contents
+
+                with patch.object(Path, "read_text", read_candidate):
+                    with self.assertRaisesRegex(ValueError, "Local .* JSON is invalid; input contents omitted"):
+                        self.run_report(self.valid)
+
     def test_report_records_exact_source_scan_and_fixture_provenance(self):
         path = Path(self.temp.name) / "source-provenance.json"
         raw = json.dumps(self.valid).encode("utf-8")
