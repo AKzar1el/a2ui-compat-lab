@@ -4,6 +4,7 @@
 import {readFileSync, statSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 const MAX_MANIFEST_BYTES = 128 * 1024;
 const MAX_LOCKFILE_BYTES = 8 * 1024 * 1024;
@@ -230,7 +231,9 @@ function readJsonFile(path, maxBytes, label) {
     throw new Error(`Invalid ${label.toLowerCase()} UTF-8; input contents omitted`);
   }
   try {
-    return JSON.parse(data);
+    const parsed = JSON.parse(data);
+    assertUniqueJsonMembers(data, label + ' JSON');
+    return parsed;
   } catch {
     throw new Error(`Invalid ${label.toLowerCase()} JSON; input contents omitted`);
   }

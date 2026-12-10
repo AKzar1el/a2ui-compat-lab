@@ -247,6 +247,8 @@ node src/consumer-version-preflight.mjs --manifest packages/app/package.json --p
 
 The selector is an exact forward-slash lockfile package path, not a filesystem traversal. The lockfile root must also declare a matching workspace pattern (exact path, segment `*`, or terminal `**`); missing, unsupported or negated patterns fail closed. A generic local `file:` package link alone is not a verified npm workspace. The check reports only fixed eligibility categories and does not verify installed package files, runtime behavior, non-npm lockfiles, or a v1.0/0.15 renderer lane.
 
+Both manifest and lockfile inputs reject duplicate JSON object members (including escaped-equivalent names), numeric overflow, underflow to zero, negative zero and nesting beyond 256 containers. Ambiguous metadata exits 2 with a redacted diagnostic instead of reporting an eligible SDK pair. Ordinary UTF-8 BOM handling is unchanged; this is not arbitrary-precision numeric validation.
+
 ### Share a structural capture summary without raw values
 
 A raw `replay-file` JSON report contains all observed A2UI model values and IDs.
