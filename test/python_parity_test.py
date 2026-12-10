@@ -221,6 +221,41 @@ class PythonParityEvidenceTest(unittest.TestCase):
                 self.assertNotIn("PRIVATE_SCAN_", result.stderr)
                 self.assertFalse(output.exists())
 
+    def test_cli_rejects_lossy_numbers_and_deep_scan_evidence(self):
+        root = Path(__file__).resolve().parent.parent
+        raw = json.dumps(self.valid)
+        path = Path(self.temp.name) / "PRIVATE_SCAN_NUMBERS.json"
+        for label, token in (
+            ("overflow", "1e309"),
+            ("integer-overflow", "9" * 309),
+            ("underflow", "1e-400"),
+            ("negative-underflow", "-1e-400"),
+            ("negative-zero", "-0"),
+            ("negative-float-zero", "-0.0e2"),
+            ("depth", "[" * 256 + "0" + "]" * 256),
+        ):
+            with self.subTest(case=label):
+                path.write_text('{"PRIVATE_SCAN_VALUE": ' + token + ', ' + raw[1:], encoding="utf-8")
+                output = Path(self.temp.name) / f"lossy-output-{label}.json"
+                result = subprocess.run(
+                    [sys.executable, str(root / "scripts" / "python_parity.py"),
+                     "--ts", str(path), "--out", str(output)],
+                    cwd=root, capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("JSON is invalid", result.stderr)
+                self.assertNotIn("PRIVATE_SCAN_", result.stderr)
+                self.assertFalse(output.exists())
+
+    def test_scan_accepts_finite_numbers_and_depth_boundary(self):
+        raw = json.dumps(self.valid)
+        path = Path(self.temp.name) / "finite-scan.json"
+        extra = ('{"extra": [0, 0e-400, 5e-324, -5e-324, 1e308, "-0 { [ 1e309", '
+                 + "[" * 254 + "0" + "]" * 254 + '], ')
+        path.write_text(extra + raw[1:], encoding="utf-8")
+        self.assertTrue(run(path)["baselineMatches"])
+
     def test_cli_output_never_overwrites_or_leaks_paths(self):
         root = Path(__file__).resolve().parent.parent
         private = Path(self.temp.name) / "PRIVATE_OUTPUT_PATH"

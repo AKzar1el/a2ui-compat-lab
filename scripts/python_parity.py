@@ -8,6 +8,7 @@ import argparse
 import hashlib
 from importlib.metadata import version
 import json
+import math
 import os
 from pathlib import Path
 import stat
@@ -23,12 +24,41 @@ class ParityEvidenceError(ValueError):
 
 
 MAX_SCAN_BYTES = 8 * 1024 * 1024
+MAX_JSON_DEPTH = 256
 SCAN_SIZE_ERROR = "TypeScript scan report must be a regular JSON file of 1 byte to 8 MiB"
 
 
 def reject_non_json_constant(_value: str) -> None:
     # Python's default decoder permits NaN and Infinity, unlike JSON.parse.
     raise ValueError("Non-JSON numeric constant")
+
+
+def parse_scan_float(token: str) -> float:
+    # Match the saved-scan JavaScript evidence guard without losing Python's int type.
+    number = float(token)
+    if not math.isfinite(number):
+        raise ValueError("Non-finite JSON number")
+    if number == 0:
+        mantissa = token.lower().split("e", 1)[0]
+        if token.startswith("-") or any(digit in "123456789" for digit in mantissa):
+            raise ValueError("Lossy JSON zero")
+    return number
+
+
+def parse_scan_int(token: str) -> int:
+    parse_scan_float(token)
+    return int(token)
+
+
+def check_json_depth(report: object) -> None:
+    stack = [(report, 1)]
+    while stack:
+        value, depth = stack.pop()
+        if isinstance(value, (dict, list)):
+            if depth > MAX_JSON_DEPTH:
+                raise ValueError("Excessive JSON nesting")
+            children = value.values() if isinstance(value, dict) else value
+            stack.extend((child, depth + 1) for child in children if isinstance(child, (dict, list)))
 
 
 def unique_json_object(pairs: list[tuple[str, object]]) -> dict:
@@ -66,7 +96,9 @@ def read_scan_report(path: Path) -> tuple[dict, str]:
         raise ParityEvidenceError("TypeScript scan JSON contains invalid UTF-8; input contents omitted") from None
     try:
         report = json.loads(contents, parse_constant=reject_non_json_constant,
+                            parse_float=parse_scan_float, parse_int=parse_scan_int,
                             object_pairs_hook=unique_json_object)
+        check_json_depth(report)
         # Hash the same bounded bytes that were parsed, not a second file read.
         return report, hashlib.sha256(data).hexdigest()
     except (ValueError, RecursionError):
