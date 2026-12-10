@@ -811,6 +811,32 @@ When comparing saved action reports, chunk trial evidence must contain distinct 
 
 Saved capture and action comparison inputs reject duplicate JSON object members (including escape-equivalent keys), JSON nested beyond 256 levels, and numbers that overflow to infinity, consistent with saved scan comparison. Invalid evidence exits with status 2 before emitting a comparison or creating an output artifact; the diagnostic omits input contents.
 
+### Trusted custom catalog interaction and recovery (local developer API)
+
+Issue [#191](https://github.com/AKzar1el/a2ui-compat-lab/issues/191) covers real
+consumer catalogs. Existing `replayV09WithTrustedCatalogs` handles lifecycle
+state. Use the same explicit registration for a scripted Button/action trace
+or failure-recovery trace without manually wiring a binder:
+
+```js
+import {replayV09Actions, replayV09Recoverable} from './src/replay.mjs';
+// catalog is an explicitly constructed, trusted @a2ui/web_core/v0_9 Catalog.
+const options = {trustedCatalogs: [catalog]};
+const actionTrace = await replayV09Actions(steps, options);
+const recoveryTrace = replayV09Recoverable(messages, options);
+```
+
+The basic catalog remains available. Unknown IDs are not resolved from
+captures or fetched from the network; duplicate IDs, the reserved basic
+alias and non-v0.9 Catalogs are rejected before replay. Opt-in traces include
+`registeredCatalogIds` so reviewers can distinguish catalog configuration.
+The default report shape and CLI behavior are unchanged. Catalogs may contain
+executable functions: construct them only from trusted local developer code.
+These raw headless traces can contain private values/IDs and do not establish
+custom-component DOM rendering or browser compatibility. The synthetic
+regression checks two real SDK Button actions and safe recovery, not
+Handsontable's actual HotGrid renderer.
+
 ## Published React renderer browser regression
 
 ```bash

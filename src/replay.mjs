@@ -1,6 +1,7 @@
 import {ComponentContext, GenericBinder, MessageProcessor} from '@a2ui/web_core/v0_9';
 import {basicCatalog} from '@a2ui/web_core/v0_9/basic_catalog';
 import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
+import {createTrustedV09Processor} from './replay-catalogs.mjs';
 
 function parseReplayFrame(raw) {
   const parsed = JSON.parse(raw);
@@ -185,14 +186,14 @@ function reachableButtonPath(surface, componentId, requestedBasePath) {
  * Replays agent messages and renderer-side Button actions through the real
  * v0.9 core's binder. This is headless interaction coverage, not a DOM click.
  */
-export async function replayV09Actions(steps) {
+export async function replayV09Actions(steps, {trustedCatalogs = []} = {}) {
   if (!Array.isArray(steps)) throw new TypeError('Replay steps must be an array');
   const actions = [];
-  const processor = new MessageProcessor([basicCatalog], action => {
+  const {processor, registeredCatalogIds} = createTrustedV09Processor({trustedCatalogs, onAction: action => {
     // The SDK timestamps outbound events; omit only that nondeterministic field.
     const {timestamp, ...stableAction} = action;
     actions.push(structuredClone(stableAction));
-  });
+  }});
   const snapshots = [];
   try {
     for (const [index, step] of steps.entries()) {
@@ -265,17 +266,21 @@ export async function replayV09Actions(steps) {
         actionCount: actions.length,
       });
     }
-    return {protocol: 'v0.9', snapshots, actions};
+    return {protocol: 'v0.9', snapshots, actions,
+      ...(trustedCatalogs.length ? {registeredCatalogIds} : {}),
+    };
   } finally {
     disposeReplayProcessor(processor);
   }
 }
 
 /** A headless failure/recovery trace; rejected messages must not silently mutate known surfaces. */
-export function replayV09Recoverable(messages) {
+export function replayV09Recoverable(messages, {trustedCatalogs = []} = {}) {
   if (!Array.isArray(messages)) throw new TypeError('Replay messages must be an array');
   const actions = [];
-  const processor = new MessageProcessor([basicCatalog], action => { actions.push(action); });
+  const {processor, registeredCatalogIds} = createTrustedV09Processor({
+    trustedCatalogs, onAction: action => { actions.push(action); },
+  });
   const seenSurfaceIds = new Set();
   const events = [];
   let rejectedCount = 0;
@@ -343,6 +348,7 @@ export function replayV09Recoverable(messages) {
       protocol: 'v0.9', events, actionCount: actions.length,
       appliedCount: events.length - rejectedCount, rejectedCount,
       safeToContinue: !unsafeRecovery, halted: unsafeRecovery,
+      ...(trustedCatalogs.length ? {registeredCatalogIds} : {}),
     };
   } finally {
     disposeReplayProcessor(processor);

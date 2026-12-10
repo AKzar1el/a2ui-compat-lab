@@ -24,6 +24,8 @@ export function createTrustedV09Processor({trustedCatalogs = [], onAction = () =
       throw new TypeError('Trusted catalog requires a nonempty own ID');
     if (protocol !== '0.9')
       throw new TypeError('Trusted catalog requires v0.9 protocol');
+    if (id === '__BASIC_CATALOG__')
+      throw new Error('Reserved catalog ID: registration refused');
     if (ids.has(id))
       throw new Error('Duplicate catalog ID: registration refused');
     ids.add(id);
