@@ -23,6 +23,27 @@ Invalid or missing evidence exits **2**, without producing a report. These
 three JSON files contain fabricated labels, decisions and fingerprints solely
 to demonstrate the gate; they are not results from an actual SDK upgrade.
 
+## JUnit-compatible CI results
+
+Use the same advisory gate with `--junit` instead of `--markdown` or
+`--json` when your CI test-report viewer accepts JUnit XML:
+
+```sh
+node src/cli.mjs compare --before examples/scan-migration/before.json --after examples/scan-migration/after-improvement.json --migration-gate --junit --out migration-gate.xml
+```
+
+The report contains one testcase for the advisory gate, not one testcase per
+fixture. A blocked gate produces one failed testcase with fixed blocker labels
+and aggregate counts; a passing gate produces zero failures. Exit codes remain
+0 (gate passes), 1 (blocked) and 2 (invalid evidence/options/output). Invalid
+evidence does not produce a misleading test report. Use a new output path on
+each run; existing evidence will not be overwritten.
+
+The XML omits fixture IDs, implementation labels, file paths and digests.
+Counts can still reveal information, so apply your own sharing policy before
+publishing this artifact. Keep raw scans locally for fixture-level review.
+JUnit success is not an SDK release approval or renderer/security validation.
+
 ## Adopt the gate for your own migration
 
 1. Preserve a scan from the known baseline environment before upgrading.

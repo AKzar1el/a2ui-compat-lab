@@ -10,7 +10,7 @@ function usage() {
   console.log('a2ui-compat-lab — published A2UI SDK parity and release checks');
   console.log('  node src/cli.mjs scan [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs releases [--strict] [--json] [--out FILE]');
-  console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict | --migration-gate] [--json | --markdown] [--out FILE]');
+  console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict | --migration-gate] [--json | --markdown | --junit] [--out FILE]');
   console.log('  node src/cli.mjs doctor [--strict] [--json] [--out FILE]  (offline install check)');
   console.log('  node src/cli.mjs --version');
   console.log('  npm test  (offline, deterministic regression tests)');
@@ -19,8 +19,8 @@ function usage() {
 
 function parseArgs(argv) {
   const verb = argv[0] ?? 'help';
-  let strict = false, migrationGate = false, json = false, markdown = false, out = null, before = null, after = null;
-  const known = new Set(['--strict', '--migration-gate', '--json', '--markdown', '--out', '--before', '--after']);
+  let strict = false, migrationGate = false, json = false, markdown = false, junit = false, out = null, before = null, after = null;
+  const known = new Set(['--strict', '--migration-gate', '--json', '--markdown', '--junit', '--out', '--before', '--after']);
   const seen = new Set();
   for (let i = 1; i < argv.length; i++) {
     const token = argv[i];
@@ -31,6 +31,7 @@ function parseArgs(argv) {
     else if (token === '--migration-gate') migrationGate = true;
     else if (token === '--json') json = true;
     else if (token === '--markdown') markdown = true;
+    else if (token === '--junit') junit = true;
     else {
       // Never consume another flag as an output or comparison input path.
       const value = argv[i + 1];
@@ -42,7 +43,7 @@ function parseArgs(argv) {
       else after = value;
     }
   }
-  return {verb, strict, migrationGate, json, markdown, out, before, after};
+  return {verb, strict, migrationGate, json, markdown, junit, out, before, after};
 }
 
 const MAX_COMPARISON_BYTES = 8 * 1024 * 1024;
@@ -160,12 +161,35 @@ function formatComparisonMarkdown(report) {
   return lines.join('\n') + '\n';
 }
 
+// A JUnit testcase represents the single advisory gate, not individual fixtures.
+function formatMigrationJunit(report) {
+  const {ok, blockers} = report.migrationGate;
+  const failures = ok ? 0 : 1;
+  const counts = 'tests="1" failures="' + failures + '" errors="0" skipped="0"';
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuites ' + counts + '>',
+    '  <testsuite name="A2UI SDK scan migration" ' + counts + '>',
+    '    <testcase classname="a2ui.scan.migration" name="Advisory migration gate">',
+  ];
+  // Blocker names are fixed by compareScans; counts are derived from validated
+  // reports. Never include fixture IDs, user labels, paths or hashes here.
+  if (!ok) {
+    lines.push('      <failure message="Migration gate blocked">' +
+      blockers.map(({reason, count}) => reason + ': ' + count).join('; ') + '</failure>');
+  }
+  lines.push('    </testcase>', '  </testsuite>', '</testsuites>');
+  return lines.join('\n') + '\n';
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.migrationGate && (args.verb !== 'compare' || args.strict))
     throw new Error('--migration-gate is compare-only and cannot be combined with --strict');
   if (args.markdown && (args.verb !== 'compare' || args.json))
     throw new Error('--markdown is compare-only and cannot be combined with --json');
+  if (args.junit && (args.verb !== 'compare' || !args.migrationGate || args.json || args.markdown))
+    throw new Error('--junit requires compare --migration-gate and cannot be combined with --json or --markdown');
   if (args.verb === 'help' || args.verb === '--help') return usage();
   if (args.verb === '--version' || args.verb === 'version') {
     if (args.strict || args.json || args.out || args.before || args.after)
@@ -198,7 +222,8 @@ async function main() {
     report = inspectInstallation();
   }
   const ok = args.verb === 'scan' ? report.baseline.ok : report.ok;
-  const markdown = args.markdown ? formatComparisonMarkdown(report) : null;
+  const formatted = args.markdown ? formatComparisonMarkdown(report) :
+    args.junit ? formatMigrationJunit(report) : null;
   if (args.out) {
     const target = resolve(args.out);
     // Keep distinct stages: EEXIST during parent creation is NOT an existing
@@ -210,7 +235,7 @@ async function main() {
     }
     // Exclusive creation prevents overwriting old evidence or symlink targets.
     try {
-      writeFileSync(target, markdown ?? (JSON.stringify(report, null, 2) + '\n'), {flag: 'wx'});
+      writeFileSync(target, formatted ?? (JSON.stringify(report, null, 2) + '\n'), {flag: 'wx'});
     } catch (error) {
       if (error?.code === 'EEXIST')
         throw new Error((args.verb === 'compare' ? 'Comparison' : 'Report') +
@@ -219,7 +244,7 @@ async function main() {
     }
     console.error('Wrote report');
   }
-  if (args.markdown) process.stdout.write(markdown);
+  if (formatted !== null) process.stdout.write(formatted);
   else if (args.json) console.log(JSON.stringify(report, null, 2));
   else if (args.verb === 'scan') {
     console.log('A2UI published SDK parity: ' + report.fixtureCount + ' cases, ' +
