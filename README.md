@@ -175,6 +175,36 @@ The Python parity runner accepts regular UTF-8 JSON scan files from 1 byte to 8 
 
 Parity reports and their stdout summaries include `sourceScanSha256`, the SHA-256 of the exact scan bytes read (including whitespace), the validated `webCoreVersion` and `referenceImplementation`, and the installed `pythonCoreVersion`. Full report rows include the validated `fixtureSha256`. These additive version-1 fields let readers match archived reports to the source scan and fixture definitions; they are not signatures or proof of authentic SDK execution.
 
+### Compare archived Python and TypeScript parity reports
+
+When reviewing an intentional SDK upgrade, save the **full** Python parity JSON
+artifact (not its stdout summary) from each checkout with the same fixture
+inputs and reference configuration. Compare the archived evidence offline:
+
+```bash
+node src/cli.mjs compare-parity --before out/python-before.json --after out/python-after.json --strict --json --out out/parity-review.json
+```
+
+The version-1 comparison distinguishes resolved, new, persistent and reversed
+cross-SDK disagreements. It also reports each SDK's decisions toward or away
+from the recorded reference independently: agreement between SDKs is not
+necessarily correctness. Changed fixture fingerprints, changed reference
+labels/decisions or decision changes under unchanged SDK labels require
+evidence review instead of attribution. Added and removed fixtures are
+reported separately. The JSON includes digests of the exact archived parity
+report bytes, along with their recorded source-scan digests.
+
+Default output is an aggregate, identifier-free summary; `--json` and
+`--out` contain fixture identifiers and recorded provenance and should be
+reviewed before sharing. Only complete modern version-1 reports with canonical
+digests, row decisions and consistent summaries are accepted. Input handling
+uses the same bounded strict JSON reader and exclusive report creation as
+`compare`. Valid input exits 0 by default; `--strict` exits 1 on any
+observed drift (including a deliberate version change or improvement), and
+invalid input or output errors exit 2. A strict match is not a guarantee of
+baseline correctness or SDK compatibility. This comparison never executes
+either SDK or updates the inputs, baselines, or dependencies.
+
 Network-dependent published-release matrix (do not run on every commit or wake):
 
 ```bash
