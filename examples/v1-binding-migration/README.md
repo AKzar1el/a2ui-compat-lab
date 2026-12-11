@@ -62,6 +62,30 @@ report paths and never upload the raw capture.
 The XML is a privacy-reduced review advisory, not a renderer or schema
 conformance test. Use the Markdown review for precise structural locations.
 
+## Copy a ready-to-adapt GitHub Actions gate
+
+The [consumer workflow template](workflow.yml) runs the full three-scope
+JUnit advisory from a verified immutable Lab revision with Node.js 22.
+Copy it into your application's `.github/workflows/a2ui-v1-review.yml`.
+It is intentionally manual until you provide trusted capture generation:
+replace `ci/a2ui-v1.jsonl` with that step's output. No npm installation,
+browser, model endpoint or API key is needed. The checkout requires
+network access and ordinary GitHub Actions runner allowances.
+
+The workflow preserves the diagnostic exit code: 0 passes, 1 fails the
+migration review but still produces XML, and 2 fails for invalid input
+or invocation/output problems without a fresh XML advisory. A unique
+temporary directory prevents an old report from being mistaken for the
+current capture. A skipped artifact is not a passing diagnostic.
+
+Nothing is uploaded by default. Only after reviewing whether the counts
+can be shared, set the Actions repository variable
+`A2UI_SHARE_V1_REVIEW_METADATA=true` to retain the generated XML for one
+day, including on review failure. The template never uploads the raw
+capture. Do not use a public runner for private inputs unless your
+organization permits that processing. This is a migration advisory, not
+a renderer, schema conformance or security certification.
+
 ## Verify the published SDK behavior
 
 The diagnostic itself does not need installed npm packages. To run the
