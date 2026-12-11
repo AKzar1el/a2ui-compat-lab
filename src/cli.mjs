@@ -10,7 +10,7 @@ function usage() {
   console.log('a2ui-compat-lab — published A2UI SDK parity and release checks');
   console.log('  node src/cli.mjs scan [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs releases [--strict] [--json] [--out FILE]');
-  console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict] [--json | --markdown] [--out FILE]');
+  console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict | --migration-gate] [--json | --markdown] [--out FILE]');
   console.log('  node src/cli.mjs doctor [--strict] [--json] [--out FILE]  (offline install check)');
   console.log('  node src/cli.mjs --version');
   console.log('  npm test  (offline, deterministic regression tests)');
@@ -19,8 +19,8 @@ function usage() {
 
 function parseArgs(argv) {
   const verb = argv[0] ?? 'help';
-  let strict = false, json = false, markdown = false, out = null, before = null, after = null;
-  const known = new Set(['--strict', '--json', '--markdown', '--out', '--before', '--after']);
+  let strict = false, migrationGate = false, json = false, markdown = false, out = null, before = null, after = null;
+  const known = new Set(['--strict', '--migration-gate', '--json', '--markdown', '--out', '--before', '--after']);
   const seen = new Set();
   for (let i = 1; i < argv.length; i++) {
     const token = argv[i];
@@ -28,6 +28,7 @@ function parseArgs(argv) {
     if (seen.has(token)) throw new Error('Duplicate option: ' + token);
     seen.add(token);
     if (token === '--strict') strict = true;
+    else if (token === '--migration-gate') migrationGate = true;
     else if (token === '--json') json = true;
     else if (token === '--markdown') markdown = true;
     else {
@@ -41,7 +42,7 @@ function parseArgs(argv) {
       else after = value;
     }
   }
-  return {verb, strict, json, markdown, out, before, after};
+  return {verb, strict, migrationGate, json, markdown, out, before, after};
 }
 
 const MAX_COMPARISON_BYTES = 8 * 1024 * 1024;
@@ -134,8 +135,17 @@ function formatComparisonMarkdown(report) {
     ...reasons.map(reason => '| ' + reason + ' | ' +
       needsEvidenceReview.filter(item => item.reasons.includes(reason)).length + ' |'),
     '', 'Counts can overlap; observed transitions are not causal proof.', '',
-    '## Next steps', '',
   ];
+  if (report.migrationGate) {
+    lines.push('## Opt-in migration gate', '',
+      '**Migration gate: ' + (report.migrationGate.ok ? 'PASS' : 'BLOCKED') + '**', '',
+      'This gate evaluates only recorded scan decisions and evidence consistency; it is not upgrade approval.', '');
+    if (report.migrationGate.blockers.length) {
+      lines.push('| Blocker | Count |', '| --- | ---: |',
+        ...report.migrationGate.blockers.map(({reason, count}) => '| ' + reason + ' | ' + count + ' |'), '');
+    }
+  }
+  lines.push('## Next steps', '');
   if (awayFromReference.length) lines.push('- Investigate decisions away from the reference before upgrading.');
   if (towardReference.length) lines.push('- Review decisions toward the reference before changing the pinned baseline.');
   if (needsEvidenceReview.length || report.referenceImplementationChanged ||
@@ -152,6 +162,8 @@ function formatComparisonMarkdown(report) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.migrationGate && (args.verb !== 'compare' || args.strict))
+    throw new Error('--migration-gate is compare-only and cannot be combined with --strict');
   if (args.markdown && (args.verb !== 'compare' || args.json))
     throw new Error('--markdown is compare-only and cannot be combined with --json');
   if (args.verb === 'help' || args.verb === '--help') return usage();
@@ -178,7 +190,7 @@ async function main() {
     const before = readComparisonReport(args.before);
     const after = readComparisonReport(args.after);
     report = {
-      ...compareScans(before.report, after.report),
+      ...compareScans(before.report, after.report, {migrationGate: args.migrationGate}),
       beforeScanSha256: before.sha256,
       afterScanSha256: after.sha256,
     };
@@ -239,6 +251,12 @@ async function main() {
     console.log('  persistent discrepancies: ' + report.persistent.length +
       '; stable controls: ' + report.stableControls);
     if (!ok) console.error('Review observed drift; neither report nor pinned baselines were modified');
+    if (report.migrationGate) {
+      console.log('  Migration gate: ' + (report.migrationGate.ok ? 'PASS' : 'BLOCKED'));
+      for (const {reason, count} of report.migrationGate.blockers)
+        console.log('    ' + reason + ': ' + count);
+      console.log('  Scan evidence only; not upgrade approval.');
+    }
   } else if (args.verb === 'releases') {
     for (const row of report.rows) {
       console.log(row.id + ': expected ' + row.expected +
@@ -260,7 +278,7 @@ async function main() {
         ' ' + (item.ok ? 'OK' : item.issues.join(', ')));
     }
   }
-  if (args.strict && !ok) process.exitCode = 1;
+  if ((args.strict && !ok) || (args.migrationGate && !report.migrationGate.ok)) process.exitCode = 1;
 }
 main().catch(error => {
   console.error('a2ui-compat-lab: ' + (error?.message || 'Unexpected failure'));
