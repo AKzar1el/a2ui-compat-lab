@@ -121,3 +121,46 @@ can have its own logging or side effects, which the helper does not sandbox.
 Inspect structural counts before sharing. This is headless SDK recovery
 evidence, not DOM rendering, actual application action clicks or official
 conformance. Existing capture CLI and report schemas are unchanged.
+
+## Compare a saved capture before and after a catalog change
+
+Use the same saved JSONL bytes against two explicitly supplied trusted local
+catalog sets to pinpoint recovery drift before integrating a catalog change:
+
+```js
+import {readFileSync} from 'node:fs';
+import {compareTrustedCatalogCapture} from './src/trusted-catalog-capture.mjs';
+// Construct the before and candidate Catalog instances in trusted local code.
+const review = compareTrustedCatalogCapture(readFileSync('PRIVATE.jsonl'), {
+  beforeCatalogs: [previousCatalog],
+  afterCatalogs: [candidateCatalog],
+  verifyChunks: true,
+});
+console.log(JSON.stringify(review, null, 2));
+if (review.verdict !== 'observed-match-clean') process.exitCode = 1;
+```
+
+This runs two independent processors using the same installed published SDK;
+it is not a comparison of two SDK versions. Read the verdict, counts and
+zero-based first changed step before investigating the original local capture:
+
+- `observed-match-clean`: no observed differences or rejected frames.
+- `observed-match-with-rejections`: equal observations, but rejected frames
+  remain; do not treat this as a pass.
+- `observed-drift`: processed steps differ, including introduced or resolved
+  rejections, observed addressed-surface state, rejection source, mutation
+  flag or action count. A recovered later step does not erase earlier drift.
+- `unsafe-recovery`: either lane halted after an observed mutation on a
+  rejection. Do not treat unprocessed steps as successful.
+
+The comparison uses private addressed-surface snapshots in memory (including
+observed component keys and model data), but returns only fixed operation
+names, zero-based indices, counts, outcomes and change categories. Raw
+values, identifiers, catalog lists and SDK error text are not returned.
+The helper does not compare the text of SDK errors, render components,
+compare action payloads or certify that all unobserved state is identical.
+Unchanged observations do not prove schema or renderer compatibility.
+Optional chunk verification repeats each lane with the same trusted catalog
+set; keep those catalogs deterministic and review aggregate metadata before
+sharing. Catalog code is not sandboxed. The existing summary helper and CLI
+remain unchanged.
