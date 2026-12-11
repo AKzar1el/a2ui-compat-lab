@@ -233,6 +233,36 @@ node src/cli.mjs compare --before out/before.json --after out/after.json --stric
 
 `--markdown` is compare-only and mutually exclusive with `--json`. It reports match/drift, decision and evidence-review counts, provenance-label changes, and suggested next steps without input fixture IDs, raw labels, paths, or fingerprints. Counts may still disclose sensitive aggregate metadata; review before sharing. The Markdown file is created exclusively, and strict exit codes remain 0 (match), 1 (drift), and 2 (invalid input or output error). Keep the original JSON scans for fixture-level review.
 
+**Opt-in no-new-regression migration gate.**
+
+For CI that deliberately compares two SDK versions, exact `compare --strict`
+still exits 1 on any version or decision drift. Use the separate migration
+gate to distinguish an evidence-consistent migration from a new discrepancy:
+
+```sh
+node src/cli.mjs compare --before out/before.json --after out/after.json --migration-gate --markdown --out out/migration-gate.md
+```
+
+Exit 0 means the supplied scans have the same nonempty fixture ID set, complete
+matching fixture fingerprints and categories, unchanged reference implementation
+label and decisions, and no new discrepancy, direction change or unexplained
+SDK decision change. Persistent known discrepancies are allowed; decisions
+toward the reference are allowed when the recorded SDK label changes.
+Exit 1 reports fixed-label blocker counts (which may overlap); exit 2 means
+invalid evidence, options or output. The JSON form (`--json`) adds
+`migrationGate: {ok, blockers}` while leaving the exact-comparison `ok` intact:
+a migration can pass this gate and still report exact comparison DRIFT.
+Legacy reports without fingerprints or categories must be regenerated.
+Use a fresh output path; the input reports are not modified.
+
+This is an opt-in review aid, **not** release approval, baseline acceptance,
+a signed attestation, a dependency/security check or proof of renderer parity.
+Keep the original scans and review all persistent discrepancies before upgrading.
+The Markdown form omits input identifiers, implementation labels, paths and
+digests. The JSON form retains fixture-level evidence for private review.
+Do not combine `--migration-gate` with `--strict`; existing strict and default
+comparison behavior is unchanged.
+
 Saved scan comparison JSON includes `beforeScanSha256` and `afterScanSha256`, the SHA-256 digests of the exact bytes parsed from each input, with the 8 MiB limit enforced on the read itself. Formatting-only changes affect these digests but do not count as semantic drift. These fields associate archived comparisons with their inputs; they do not authenticate SDK execution or prove that a concurrently modified file was a stable snapshot.
 
 Comparison exports only the two validated implementation provenance fields (`webCore` and `reference`) in its `before` and `after` objects. Both labels must be nonempty, single-line strings without surrounding whitespace, control characters or invisible Unicode formatting characters. Ambiguous labels are rejected rather than normalized, even when both reports contain the same malformed label. Unknown implementation metadata is neither copied into the comparison nor treated as decision drift; it still contributes to the source-byte digests. The documented fields themselves remain caller-supplied evidence, not authenticated or automatically anonymized values.

@@ -19,7 +19,7 @@ function validateCategories(rows, label) {
 }
 
 /** Compare two observed scan reports without changing the pinned baseline. */
-export function compareScans(before, after) {
+export function compareScans(before, after, {migrationGate = false} = {}) {
   const oldRows = validateScan(before, 'before');
   const newRows = validateScan(after, 'after');
   validateCategories(oldRows, 'before');
@@ -72,6 +72,25 @@ export function compareScans(before, after) {
     !referenceChanged.length && !decisionChanged.length && !categoryChanged.length &&
     !fixtureDefinitionChanged.length && !addedFixtures.length && !removedFixtures.length &&
     !referenceImplementationChanged && !webCoreImplementationChanged;
+  const blockers = [];
+  if (migrationGate) {
+    // Unlike exact parity, this opt-in gate allows deliberate SDK changes only
+    // when the complete comparison evidence is stable and no regression appears.
+    const common = ids.filter(id => oldRows.has(id) && newRows.has(id));
+    const add = (reason, count) => { if (count) blockers.push({reason, count}); };
+    add('fixture-set-changed', addedFixtures.length + removedFixtures.length);
+    add('fixture-fingerprints-missing', common.filter(id =>
+      !oldRows.get(id).fixtureSha256 || !newRows.get(id).fixtureSha256).length);
+    add('fixture-definitions-changed', fixtureDefinitionChanged.length);
+    add('fixture-categories-missing', common.filter(id =>
+      !Object.hasOwn(oldRows.get(id), 'category') || !Object.hasOwn(newRows.get(id), 'category')).length);
+    add('fixture-categories-changed', categoryChanged.length);
+    add('reference-implementation-changed', Number(referenceImplementationChanged));
+    add('reference-decisions-changed', referenceChanged.length);
+    add('new-discrepancies', newlyObserved.length);
+    add('discrepancy-direction-changed', directionChanged.length);
+    add('decision-evidence-needs-review', migrationReview.needsEvidenceReview.length);
+  }
   return {
     reportVersion: 1,
     kind: 'scan-comparison',
@@ -93,6 +112,7 @@ export function compareScans(before, after) {
     addedFixtures,
     removedFixtures,
     migrationReview,
+    ...(migrationGate ? {migrationGate: {ok: blockers.length === 0, blockers}} : {}),
     ok,
   };
 }
