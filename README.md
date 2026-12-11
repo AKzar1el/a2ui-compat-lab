@@ -263,6 +263,9 @@ digests. The JSON form retains fixture-level evidence for private review.
 Do not combine `--migration-gate` with `--strict`; existing strict and default
 comparison behavior is unchanged.
 
+Try the [SDK scan migration CI starter](examples/scan-migration/README.md)
+with public synthetic pass/block reports and a copyable, opt-in artifact workflow.
+
 Saved scan comparison JSON includes `beforeScanSha256` and `afterScanSha256`, the SHA-256 digests of the exact bytes parsed from each input, with the 8 MiB limit enforced on the read itself. Formatting-only changes affect these digests but do not count as semantic drift. These fields associate archived comparisons with their inputs; they do not authenticate SDK execution or prove that a concurrently modified file was a stable snapshot.
 
 Comparison exports only the two validated implementation provenance fields (`webCore` and `reference`) in its `before` and `after` objects. Both labels must be nonempty, single-line strings without surrounding whitespace, control characters or invisible Unicode formatting characters. Ambiguous labels are rejected rather than normalized, even when both reports contain the same malformed label. Unknown implementation metadata is neither copied into the comparison nor treated as decision drift; it still contributes to the source-byte digests. The documented fields themselves remain caller-supplied evidence, not authenticated or automatically anonymized values.
