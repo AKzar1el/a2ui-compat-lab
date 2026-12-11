@@ -1,0 +1,50 @@
+# Copy to YOUR repository's .github/workflows/a2ui-sdk-scan-migration.yml.
+# This is not an enabled Lab workflow. Supply reports from trusted environments.
+name: A2UI SDK scan migration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout verified compatibility lab
+        uses: actions/checkout@v4
+        with:
+          repository: AKzar1el/a2ui-compat-lab
+          ref: 594d8ec8910970fd27b5724a258d147d3d8020ef
+          path: a2ui-lab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check saved scan migration
+        id: migration
+        shell: bash
+        env:
+          # Replace with paths from your trusted report-generation step.
+          BEFORE_SCAN: ci/a2ui-before.json
+          AFTER_SCAN: ci/a2ui-after.json
+        run: |
+          set -euo pipefail
+          report_dir="$(mktemp -d "$RUNNER_TEMP/a2ui-scan-migration.XXXXXX")"
+          report="$report_dir/migration.md"
+          printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          node a2ui-lab/src/cli.mjs compare \
+            --before "$BEFORE_SCAN" --after "$AFTER_SCAN" \
+            --migration-gate --markdown --out "$report"
+      # Aggregate metadata may still be sensitive; explicitly opt in.
+      - name: Upload reviewed migration metadata
+        if: ${{ always() && vars.A2UI_SHARE_SCAN_MIGRATION_METADATA == 'true' && steps.migration.outputs.report != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2ui-sdk-scan-migration
+          path: ${{ steps.migration.outputs.report }}
+          if-no-files-found: ignore
+          retention-days: 1

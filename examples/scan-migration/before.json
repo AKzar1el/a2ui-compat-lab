@@ -1,0 +1,39 @@
+{
+  "reportVersion": 1,
+  "implementations": {
+    "webCore": "DEMO_OLD",
+    "reference": "DEMO_REFERENCE"
+  },
+  "fixtureCount": 3,
+  "divergenceCount": 2,
+  "divergenceIds": [
+    "DEMO_PERSISTENT",
+    "DEMO_RESOLVED"
+  ],
+  "rows": [
+    {
+      "id": "DEMO_PERSISTENT",
+      "category": "additional",
+      "fixtureSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "referenceValid": false,
+      "webCoreValid": true,
+      "divergent": true
+    },
+    {
+      "id": "DEMO_RESOLVED",
+      "category": "additional",
+      "fixtureSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "referenceValid": false,
+      "webCoreValid": true,
+      "divergent": true
+    },
+    {
+      "id": "DEMO_CONTROL",
+      "category": "control",
+      "fixtureSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "referenceValid": true,
+      "webCoreValid": true,
+      "divergent": false
+    }
+  ]
+}
