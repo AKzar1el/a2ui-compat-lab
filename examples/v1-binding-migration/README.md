@@ -108,3 +108,37 @@ The example data is synthetic. With your own capture, keep original
 JSONL private, use local report paths and review structural counts and
 positions before sharing. See the [preflight scope and privacy
 limits](../../docs/V1_TEXT_BINDING_PREFLIGHT.md).
+
+
+## Compare two captures in one migration review
+
+The paired advisory runs all three inspection scopes on both captures
+without saving intermediate reports:
+
+```sh
+node src/v1-binding-migration-compare.mjs --before examples/v1-binding-migration/before.jsonl --after examples/v1-binding-migration/after.jsonl --strict --markdown
+```
+
+The public example reports four candidate occurrences before, zero after,
+and unchanged inspection counts (three Text components, one input value,
+one Button event context). The scope table shows candidate deltas, not
+matched individual findings. A decrease alone is not proof of migration:
+a capture may contain fewer events or components, or different components
+with identical counts.
+
+The JSON output is the default; add `--markdown` for a review note and
+`--out` with a fresh path to save either format. Both outputs contain only
+fixed labels and structural counts, not raw captures, identifiers, paths
+or binding values. The counts may still disclose workflow structure.
+
+With `--strict`, exit 0 means no after-candidates, at least one inspected
+slot, and unchanged message and per-scope inspection counts. Exit 1 means
+remaining candidates, changed inspection counts or no inspected slots.
+Inspect the reported counts and run the single-capture Markdown advisory
+for precise locations. Exit 2 means invalid input, invocation or output
+failure; no comparison is emitted for invalid inputs. Without `--strict`,
+an advisory result exits 0.
+
+A clean paired advisory does not establish identical components or
+coverage, binding intent, actual renderer behavior, two-way writeback
+or conformance. The comparison needs no installed npm dependencies.
