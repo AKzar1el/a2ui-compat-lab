@@ -13,7 +13,7 @@ const MAX_FRAMES = 1000;
 const MAX_CANDIDATE_LOCATIONS = 32;
 const INPUT_VALUE_COMPONENTS = ['TextField', 'CheckBox', 'Slider', 'ChoicePicker', 'DateTimeInput'];
 const OPERATIONS = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'];
-const USAGE = 'Usage: node src/v1-text-binding-preflight.mjs --input PRIVATE.jsonl [--strict] [--include-input-values] [--include-event-context] [--markdown] [--out FILE]';
+const USAGE = 'Usage: node src/v1-text-binding-preflight.mjs --input PRIVATE.jsonl [--strict] [--include-input-values] [--include-event-context] [--markdown | --junit] [--out FILE]';
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -276,6 +276,35 @@ function renderMigrationReview(report) {
   return lines.join('\n') + '\n';
 }
 
+// JUnit describes the three advisory scopes, not individual component instances.
+// Only fixed labels and numeric counts enter XML; capture contents never do.
+function renderMigrationJUnit(report) {
+  const inputCount = report.inputValueCandidateCount;
+  const eventCount = report.eventContextCandidateCount;
+  const scopes = [
+    ['Text.text', report.candidateCount - (inputCount ?? 0) - (eventCount ?? 0)],
+    ['Input values', inputCount],
+    ['Button event context', eventCount],
+  ];
+  const failures = scopes.filter(([, count]) => count > 0).length;
+  const skipped = scopes.filter(([, count]) => count === undefined).length;
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuites tests="3" failures="' + failures + '" errors="0" skipped="' + skipped + '">',
+    '  <testsuite name="A2UI v1 binding migration advisory" tests="3" failures="' +
+      failures + '" errors="0" skipped="' + skipped + '">',
+  ];
+  for (const [name, count] of scopes) {
+    const start = '    <testcase classname="a2ui.v1.binding.migration" name="' + name + '"';
+    if (count === undefined) lines.push(start + '><skipped message="Optional scope not inspected"/></testcase>');
+    else if (count > 0) lines.push(start + '><failure message="Review required">' +
+      count + ' possible legacy binding occurrences; literal objects may be intentional.</failure></testcase>');
+    else lines.push(start + '/>');
+  }
+  lines.push('  </testsuite>', '</testsuites>');
+  return lines.join('\n') + '\n';
+}
+
 function emitMigrationArtifact(output, contents) {
   try {
     mkdirSync(dirname(output), {recursive: true});
@@ -293,6 +322,7 @@ function main(args) {
   let includeEventContext = false;
   let input = null;
   let markdown = false;
+  let junit = false;
   let output = null;
   if (args.length === 1 && args[0] === '--help') {
     process.stdout.write(USAGE + '\n');
@@ -304,14 +334,15 @@ function main(args) {
       includeInputValues = true;
     else if (args[i] === '--include-event-context' && !includeEventContext)
       includeEventContext = true;
-    else if (args[i] === '--markdown' && !markdown) markdown = true;
+    else if (args[i] === '--markdown' && !markdown && !junit) markdown = true;
+    else if (args[i] === '--junit' && !junit && !markdown) junit = true;
     else if (args[i] === '--out' && output === null && args[i + 1] &&
              !args[i + 1].startsWith('--')) output = resolve(args[++i]);
     else if (args[i] === '--input' && input === null && args[i + 1] &&
              !args[i + 1].startsWith('--')) input = resolve(args[++i]);
     else throw new Error(USAGE);
   }
-  if (!input) throw new Error(USAGE);
+  if (!input || (junit && !strict)) throw new Error(USAGE);
   let raw;
   try {
     const stat = statSync(input);
@@ -329,7 +360,8 @@ function main(args) {
   } catch {
     throw new Error('Invalid or unsupported v1.0 JSONL surface capture; contents omitted');
   }
-  const contents = markdown ? renderMigrationReview(report) : JSON.stringify(report) + '\n';
+  const contents = junit ? renderMigrationJUnit(report) :
+    markdown ? renderMigrationReview(report) : JSON.stringify(report) + '\n';
   if (output) emitMigrationArtifact(output, contents);
   else process.stdout.write(contents);
   if (strict && report.candidateCount > 0) process.exitCode = 1;

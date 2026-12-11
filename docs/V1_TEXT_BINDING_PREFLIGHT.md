@@ -80,6 +80,34 @@ candidate report is still emitted before exit 1; invalid input or output
 failure returns 2. Inspect the review before sharing: raw values and private
 identifiers are omitted, but structural locations and counts may be sensitive.
 
+## Export JUnit for migration CI
+
+Use the strict advisory as a dependency-free CI gate with a JUnit-compatible
+XML report:
+
+    node src/v1-text-binding-preflight.mjs --input PRIVATE-v1-messages.jsonl --include-input-values --include-event-context --strict --junit --out out/v1-binding-review.xml
+
+The report has three fixed test cases: Text.text, input values, and Button
+event context. Each enabled scope fails if it contains one or more review
+candidates, with the occurrence count in the failure message. Optional
+scopes not enabled are explicitly skipped, not marked passing. Suite
+failure counts are counts of failed scopes, not candidate occurrences.
+
+JUnit requires `--strict` and cannot be combined with `--markdown`.
+Exit 0 means no candidates in the inspected scopes; exit 1 means review
+required and still writes the report. Exit 2 means invalid input, flags or
+output failure; no fresh advisory is produced. CI must preserve the CLI
+exit status even if a report is missing. Use a fresh output path on each run;
+do not allow a stale report to stand in for the current capture.
+
+The XML contains only fixed labels and numeric counts, not private IDs,
+paths or values. Counts may still disclose workflow structure: keep the
+report local unless an explicit sharing review permits publishing it.
+Use JSON or Markdown for structural review locations. This is an advisory
+test report, not schema conformance, actual renderer verification or a
+security verdict. See the [public example](../examples/v1-binding-migration/README.md)
+for a failing and passing capture.
+
 ## Optional interactive input migration scan
 
 With `--include-input-values`, the diagnostic also checks the `value` slot
