@@ -50,6 +50,30 @@ The advisory now detects that Text.text shape alongside absolute paths. A
 container's `children.path` remains a valid v1 ChildList property and is
 intentionally not flagged by either mode.
 
+## Produce an actionable, privacy-reduced migration review
+
+The JSON advisory remains the default. Use Markdown when a teammate needs
+a review checklist instead of inspecting a machine-readable trace:
+
+    node src/v1-text-binding-preflight.mjs --input PRIVATE-v1-messages.jsonl --include-input-values --include-event-context --markdown --strict --out out/v1-binding-review.md
+
+The review identifies which optional scopes were actually inspected, counts
+path-like and call-like candidates, and maps the bounded structural positions
+to the affected Text, input-value or Button event-context slot. Line numbers
+are 1-based and component indices are 0-based. Nested occurrences of the same
+kind can share a row; the omitted count also includes findings beyond the
+32-location cap. Review the original capture locally, change only intentional
+bindings, then regenerate and rerun the same diagnostic. A clean advisory
+does not establish renderer behavior or schema conformance.
+
+Omit the optional scope flags for the original Text-only review. Without
+--out, the selected format is written to stdout; with --out, a fresh file is
+created exclusively (also supported for the default JSON). Existing files,
+including the original capture, cannot be overwritten. With --strict, a
+candidate report is still emitted before exit 1; invalid input or output
+failure returns 2. Inspect the review before sharing: raw values and private
+identifiers are omitted, but structural locations and counts may be sensitive.
+
 ## Optional interactive input migration scan
 
 With `--include-input-values`, the diagnostic also checks the `value` slot

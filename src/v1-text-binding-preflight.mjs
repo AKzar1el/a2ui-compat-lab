@@ -2,8 +2,8 @@
 // Local-only migration signal for one known published v1 Text-binding mismatch.
 // A plain object with "path" or "call" is legal v1 literal data: report a
 // candidate, never claim the capture is invalid or that intent is knowable.
-import {readFileSync, statSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {dirname, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
@@ -13,7 +13,7 @@ const MAX_FRAMES = 1000;
 const MAX_CANDIDATE_LOCATIONS = 32;
 const INPUT_VALUE_COMPONENTS = ['TextField', 'CheckBox', 'Slider', 'ChoicePicker', 'DateTimeInput'];
 const OPERATIONS = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'];
-const USAGE = 'Usage: node src/v1-text-binding-preflight.mjs --input PRIVATE.jsonl [--strict] [--include-input-values] [--include-event-context]';
+const USAGE = 'Usage: node src/v1-text-binding-preflight.mjs --input PRIVATE.jsonl [--strict] [--include-input-values] [--include-event-context] [--markdown] [--out FILE]';
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -231,11 +231,69 @@ export function parseCapture(raw) {
   });
 }
 
+// Consume only the freshly generated advisory, never arbitrary saved report text.
+function renderMigrationReview(report) {
+  const inputEnabled = Object.hasOwn(report, 'inputValueCandidateCount');
+  const eventEnabled = Object.hasOwn(report, 'eventContextCandidateCount');
+  const labels = {
+    path: 'Text.text: review path -> @path',
+    call: 'Text.text: review call -> @call',
+    inputValuePath: 'Input value: review path -> @path',
+    buttonEventContextPath: 'Button event context: review nested path -> @path',
+    buttonEventContextCall: 'Button event context: review nested call -> @call',
+  };
+  const lines = [
+    '# A2UI v1.0 binding migration review', '',
+    '- Result: **' + (report.candidateCount ? 'REVIEW REQUIRED' : 'NO CANDIDATES DETECTED') + '**',
+    '- Surface messages: ' + report.surfaceMessages,
+    '- Text components inspected: ' + report.textComponents,
+    '- Input values: ' + (inputEnabled ? report.inputValueComponents + ' inspected; ' +
+      report.inputValueCandidateCount + ' candidates' : 'not inspected (optional)'),
+    '- Button event contexts: ' + (eventEnabled ? report.buttonEventContexts + ' inspected; ' +
+      report.eventContextCandidateCount + ' candidates' : 'not inspected (optional)'),
+    '- Total candidate occurrences: ' + report.candidateCount,
+    '- Path-like: ' + report.candidateKinds.legacyPathLike,
+    '- Call-like: ' + report.candidateKinds.legacyCallLike,
+    '', '## Review locations', '',
+    'Line numbers are 1-based; component indices are 0-based.',
+  ];
+  if (!report.candidateLocations.length) lines.push('', 'None.');
+  else {
+    lines.push('', '| JSONL line | Component index | Suggested review |',
+      '| ---: | ---: | --- |');
+    for (const location of report.candidateLocations)
+      lines.push('| ' + location.lineNumber + ' | ' + location.componentIndex +
+        ' | ' + labels[location.kind] + ' |');
+  }
+  lines.push('', 'Candidate occurrences without a separate location row: ' +
+    report.candidateLocationsOmitted + ' (bounded output or grouped nested findings).',
+    '', '## Next steps', '',
+    '1. Open the original capture locally at the listed coordinates.',
+    '2. Change only values intended as bindings or calls; literal objects may be intentional.',
+    '3. Regenerate the capture and rerun the same preflight; verify actual renderer behavior separately.',
+    '', 'Advisory only: no schema conformance, browser rendering, action dispatch, or customer certification.',
+    'Private values and identifiers are omitted; structural counts and positions may still be sensitive.');
+  return lines.join('\n') + '\n';
+}
+
+function emitMigrationArtifact(output, contents) {
+  try {
+    mkdirSync(dirname(output), {recursive: true});
+    writeFileSync(output, contents, {flag: 'wx'});
+  } catch (error) {
+    if (error?.code === 'EEXIST')
+      throw new Error('Review output already exists; choose a new --out path');
+    throw new Error('Cannot write review output; path omitted');
+  }
+}
+
 function main(args) {
   let strict = false;
   let includeInputValues = false;
   let includeEventContext = false;
   let input = null;
+  let markdown = false;
+  let output = null;
   if (args.length === 1 && args[0] === '--help') {
     process.stdout.write(USAGE + '\n');
     return;
@@ -246,6 +304,9 @@ function main(args) {
       includeInputValues = true;
     else if (args[i] === '--include-event-context' && !includeEventContext)
       includeEventContext = true;
+    else if (args[i] === '--markdown' && !markdown) markdown = true;
+    else if (args[i] === '--out' && output === null && args[i + 1] &&
+             !args[i + 1].startsWith('--')) output = resolve(args[++i]);
     else if (args[i] === '--input' && input === null && args[i + 1] &&
              !args[i + 1].startsWith('--')) input = resolve(args[++i]);
     else throw new Error(USAGE);
@@ -268,7 +329,9 @@ function main(args) {
   } catch {
     throw new Error('Invalid or unsupported v1.0 JSONL surface capture; contents omitted');
   }
-  process.stdout.write(JSON.stringify(report) + '\n');
+  const contents = markdown ? renderMigrationReview(report) : JSON.stringify(report) + '\n';
+  if (output) emitMigrationArtifact(output, contents);
+  else process.stdout.write(contents);
   if (strict && report.candidateCount > 0) process.exitCode = 1;
 }
 
