@@ -5,6 +5,12 @@ This separate offline diagnostic inspects saved **v1.0 surface-message JSONL**
 for one potential migration mistake: writing the old v0.9 plain path or call
 shape in a Text.text property when a binding or function result was intended.
 
+## Try a public capture first
+
+The [runnable binding migration example](../examples/v1-binding-migration/README.md)
+contains a synthetic before/after contact form, exact strict exit codes and a
+published-SDK headless regression test. Start there without private input.
+
 ## Run locally on a developer-owned capture
 
 Run: node src/v1-text-binding-preflight.mjs --input PRIVATE-v1-messages.jsonl
