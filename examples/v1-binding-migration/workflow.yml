@@ -1,0 +1,49 @@
+# Copy to YOUR repository's .github/workflows/a2ui-v1-review.yml.
+# This example is not enabled in the Lab. Supply a trusted capture locally in CI.
+name: A2UI v1 binding review
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout verified compatibility lab
+        uses: actions/checkout@v4
+        with:
+          repository: AKzar1el/a2ui-compat-lab
+          ref: ee66787078a4df5e9a156f0bb5b0a1725ad1d8d8
+          path: a2ui-lab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Review v1 binding migration
+        id: review
+        shell: bash
+        env:
+          # Replace with the output of your trusted capture-generation step.
+          CAPTURE_PATH: ci/a2ui-v1.jsonl
+        run: |
+          set -euo pipefail
+          report_dir="$(mktemp -d "$RUNNER_TEMP/a2ui-v1-review.XXXXXX")"
+          report="$report_dir/binding-review.xml"
+          printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          node a2ui-lab/src/v1-text-binding-preflight.mjs \
+            --input "$CAPTURE_PATH" --include-input-values --include-event-context \
+            --strict --junit --out "$report"
+      # Counts still disclose workflow structure. Explicit opt-in only.
+      - name: Upload reviewed JUnit metadata
+        if: ${{ always() && vars.A2UI_SHARE_V1_REVIEW_METADATA == 'true' && steps.review.outputs.report != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2ui-v1-binding-review
+          path: ${{ steps.review.outputs.report }}
+          if-no-files-found: ignore
+          retention-days: 1
