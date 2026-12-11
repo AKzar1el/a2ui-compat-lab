@@ -164,3 +164,32 @@ Optional chunk verification repeats each lane with the same trusted catalog
 set; keep those catalogs deterministic and review aggregate metadata before
 sharing. Catalog code is not sandboxed. The existing summary helper and CLI
 remain unchanged.
+
+### Run the synthetic consumer example first
+
+From the repository root, with Node 22+ and the pinned root dependencies
+installed (`npm ci --ignore-scripts --no-audit --no-fund`), run:
+
+```sh
+node examples/custom-catalog-migration/demo.mjs
+node examples/custom-catalog-migration/demo.mjs --simulate-missing-registration
+```
+
+The [complete executable example](../examples/custom-catalog-migration/demo.mjs)
+constructs a trusted local catalog with a custom Text component and one
+four-frame synthetic capture. Both commands repeat the private trace at
+multiple byte chunk sizes. No capture files, report directories, credentials
+or network requests are needed after dependency installation.
+
+- The first command exits **0**, prints `observed-match-clean` and applies
+  all four frames in both lanes.
+- The second intentionally exits **1**, prints `observed-drift` with
+  `firstChangedIndex: 0` and `introducedRejections: 3`; the later independent
+  basic-catalog surface still applies. Safe recovery does not erase the drift.
+- An unsupported argument or execution error exits **2** without a report.
+
+Use this as a starting point for your own trusted before/candidate catalogs
+and saved JSONL bytes. The JSON is privacy-reduced structural evidence,
+not a schema validator, component-rendering test or cross-SDK compatibility
+certificate. Keep private captures local and review report metadata before
+sharing.
