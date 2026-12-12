@@ -51,10 +51,10 @@ test('one headless replay pair writes matching JSON, Markdown and JUnit evidence
 
 test('strict drift writes all three artifacts without disclosing capture data', () => withDirectory(dir => {
   const candidate = join(dir, 'PRIVATE_CAPTURE.jsonl');
-  const lines = readFileSync(wrapped, 'utf8').trimEnd().split('\n').map(JSON.parse);
-  lines.splice(5, 0, {kind: 'a2ui', message: {version: 'v0.9.1',
-    updateDataModel: {surfaceId: 'replay', path: '/title', value: 'PRIVATE_MODEL_VALUE'}}});
-  writeFileSync(candidate, lines.map(line => JSON.stringify(line)).join('\n') + '\n');
+  const publicDrift = new URL('../examples/headless-structural-ci/drift-v091.jsonl', import.meta.url);
+  const fixture = readFileSync(publicDrift, 'utf8');
+  assert.match(fixture, /PUBLIC_STRUCTURAL_CHANGE/);
+  writeFileSync(candidate, fixture.replace('PUBLIC_STRUCTURAL_CHANGE', 'PRIVATE_MODEL_VALUE'));
   const out = join(dir, 'reports');
   const result = run([...base, '--after-capture', candidate, '--report-dir', out]);
   assert.equal(result.status, 1, result.stderr);

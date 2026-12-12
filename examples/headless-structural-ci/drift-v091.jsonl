@@ -1,0 +1,8 @@
+{"kind":"status","state":"thinking"}
+{"kind":"a2ui","message":{"version":"v0.9.1","createSurface":{"surfaceId":"replay","catalogId":"__BASIC_CATALOG__"}}}
+{"kind":"a2ui","message":{"version":"v0.9.1","updateComponents":{"surfaceId":"replay","components":[{"id":"root","component":"Column","children":["greeting","detail"]},{"id":"greeting","component":"Text","text":{"path":"/title"}},{"id":"detail","component":"Text","text":{"path":"/body"}}]}}}
+{"kind":"a2ui","message":{"version":"v0.9.1","updateDataModel":{"surfaceId":"replay","path":"/","value":{"title":"Hello","body":"First"}}}}
+{"kind":"a2ui","message":{"version":"v0.9.1","updateDataModel":{"surfaceId":"replay","path":"/title","value":"Updated"}}}
+{"kind":"a2ui","message":{"version":"v0.9.1","updateDataModel":{"surfaceId":"replay","path":"/title","value":"PUBLIC_STRUCTURAL_CHANGE"}}}
+{"kind":"a2ui","message":{"version":"v0.9.1","deleteSurface":{"surfaceId":"replay"}}}
+{"kind":"status","state":"idle"}
