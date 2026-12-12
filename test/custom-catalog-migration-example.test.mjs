@@ -11,7 +11,7 @@ function invoke(args) {
     write: line => output.push(line),
     writeError: line => errors.push(line),
   });
-  return {code, output, errors, report: output.length ? JSON.parse(output[0]) : null};
+  return {code, output, errors, report: output[0]?.startsWith('{') ? JSON.parse(output[0]) : null};
 }
 
 test('consumer demo runs the same capture through equivalent trusted catalog sets', () => {
@@ -116,4 +116,52 @@ test('saved capture errors are bounded and redacted without a report', t => {
     assert.match(result.errors[0], /^Usage:/);
     assert.doesNotMatch(result.errors[0], /missing-private/);
   }
+});
+
+test('Markdown review preserves clean and drift exit codes and shows actionable frame coordinates', () => {
+  const clean = invoke(['--markdown']);
+  assert.equal(clean.code, 0);
+  assert.deepEqual(clean.errors, []);
+  assert.equal(clean.output.length, 1);
+  assert.match(clean.output[0], /Verdict: \*\*observed-match-clean\*\*/);
+  assert.match(clean.output[0], /\| Applied frames \| 4 \| 4 \|/);
+  assert.match(clean.output[0], /First changed frame \(zero-based\): none/);
+  assert.match(clean.output[0], /No changed observed frames/);
+  const drift = invoke(['--markdown', '--simulate-missing-registration']);
+  assert.equal(drift.code, 1);
+  assert.deepEqual(drift.errors, []);
+  assert.match(drift.output[0], /Verdict: \*\*observed-drift\*\*/);
+  assert.match(drift.output[0], /\| Rejected frames \| 0 \| 3 \|/);
+  assert.match(drift.output[0], /Introduced rejections: 3/);
+  assert.match(drift.output[0], /First changed frame \(zero-based\): 0/);
+  assert.match(drift.output[0], /\| 0 \| createSurface \| applied \| rejected \| outcome, error-source, observed-state \|/);
+  assert.match(drift.output[0], /safe continuation does not erase drift/);
+  for (const result of [clean, drift]) {
+    assert.match(result.output[0], /Byte chunks verified: yes/);
+    assert.doesNotMatch(result.output[0], /example-private-|ExampleText|example\.invalid|Catalog not found/);
+  }
+  assert.deepEqual(drift, invoke(['--simulate-missing-registration', '--markdown']));
+});
+
+test('Markdown review does not report equal rejections as success or expose saved capture content', t => {
+  const {create} = captureDirectory(t);
+  const file = create('private-input.jsonl', JSON.stringify({
+    version:'v0.9', createSurface:{surfaceId:'private-surface', catalogId:'https://example.invalid/private-unregistered'},
+  }) + '\n');
+  const result = invoke(['--capture', file, '--markdown']);
+  assert.equal(result.code, 1);
+  assert.deepEqual(result.errors, []);
+  assert.match(result.output[0], /Verdict: \*\*observed-match-with-rejections\*\*/);
+  assert.match(result.output[0], /\| Rejected frames \| 1 \| 1 \|/);
+  assert.match(result.output[0], /Investigate the rejected frames/);
+  assert.doesNotMatch(result.output[0], /private-input|private-surface|private-unregistered|example\.invalid|Catalog not found/);
+  const malformed = create('private-malformed.jsonl', '{"private-value":true}\n');
+  const invalid = invoke(['--markdown', '--capture', malformed]);
+  assert.equal(invalid.code, 2);
+  assert.deepEqual(invalid.output, []);
+  assert.deepEqual(invalid.errors, ['Custom catalog migration demo failed.']);
+  const duplicate = invoke(['--markdown', '--markdown']);
+  assert.equal(duplicate.code, 2);
+  assert.deepEqual(duplicate.output, []);
+  assert.match(duplicate.errors[0], /^Usage:/);
 });

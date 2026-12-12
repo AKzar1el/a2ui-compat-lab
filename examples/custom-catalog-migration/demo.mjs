@@ -30,13 +30,15 @@ function captureBytes() {
 }
 
 const MAX_CAPTURE_BYTES = 512 * 1024;
-const USAGE = 'Usage: node examples/custom-catalog-migration/demo.mjs [--capture FILE] [--simulate-missing-registration]';
+const USAGE = 'Usage: node examples/custom-catalog-migration/demo.mjs [--capture FILE] [--simulate-missing-registration] [--markdown]';
 
 function parseArgs(args) {
-  let capture, simulate = false;
+  let capture, simulate = false, markdown = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--simulate-missing-registration' && !simulate) {
       simulate = true;
+    } else if (args[i] === '--markdown' && !markdown) {
+      markdown = true;
     } else if (args[i] === '--capture' && capture === undefined &&
         args[i + 1] && !args[i + 1].startsWith('--')) {
       capture = args[++i];
@@ -44,7 +46,7 @@ function parseArgs(args) {
       return null;
     }
   }
-  return {capture, simulate};
+  return {capture, simulate, markdown};
 }
 
 function readCapture(path) {
@@ -69,6 +71,54 @@ function readCapture(path) {
   }
 }
 
+// Format only the reduced, internally generated comparison, never capture content.
+function renderMarkdown(review) {
+  const lines = [
+    '# Trusted catalog migration review',
+    '',
+    'Verdict: **' + review.verdict + '**',
+    '',
+    'Input frames: ' + review.inputFrames +
+      ' | Byte chunks verified: ' + (review.chunksVerified ? 'yes' : 'no'),
+    '',
+    '| Observation | Before | Candidate |',
+    '| --- | ---: | ---: |',
+  ];
+  for (const [label, key] of [
+    ['Processed frames', 'processedFrames'],
+    ['Applied frames', 'appliedCount'],
+    ['Rejected frames', 'rejectedCount'],
+    ['Observed actions', 'actionCount'],
+    ['Safe to continue', 'safeToContinue'],
+    ['Halted', 'halted'],
+  ]) {
+    lines.push('| ' + label + ' | ' + review.before[key] + ' | ' + review.after[key] + ' |');
+  }
+  lines.push('', 'Introduced rejections: ' + review.introducedRejections,
+    'Resolved rejections: ' + review.resolvedRejections,
+    'First changed frame (zero-based): ' + (review.firstChangedIndex ?? 'none'), '');
+  if (review.changedSteps.length) {
+    lines.push('| Frame | Operation | Before | Candidate | Changes |',
+      '| ---: | --- | --- | --- | --- |');
+    for (const step of review.changedSteps) {
+      lines.push('| ' + step.index + ' | ' + step.operation + ' | ' +
+        step.beforeOutcome + ' | ' + step.afterOutcome + ' | ' +
+        step.changes.join(', ') + ' |');
+    }
+  } else {
+    lines.push('No changed observed frames.');
+  }
+  const next = {
+    'observed-match-clean': 'No observed drift or rejection; review the original capture and test rendering separately.',
+    'observed-match-with-rejections': 'Investigate the rejected frames in the original local capture before proceeding.',
+    'observed-drift': 'Inspect the changed frame indices in the original local capture; safe continuation does not erase drift.',
+    'unsafe-recovery': 'Investigate the halted lane and any unprocessed frames before proceeding.',
+  };
+  lines.push('', next[review.verdict], '',
+    'Headless comparison on one installed SDK; not browser, schema, or cross-SDK certification. Review structural metadata before sharing.');
+  return lines.join('\n');
+}
+
 export function runDemo(args, {
   write = line => console.log(line),
   writeError = line => console.error(line),
@@ -79,7 +129,7 @@ export function runDemo(args, {
     return 2;
   }
   try {
-    const {capture, simulate} = options;
+    const {capture, simulate, markdown} = options;
     const raw = capture === undefined ? captureBytes() : readCapture(capture);
     const review = compareTrustedCatalogCapture(raw, {
       beforeCatalogs: [makeCatalog(catalogId)],
@@ -87,7 +137,7 @@ export function runDemo(args, {
       afterCatalogs: [makeCatalog(simulate ? catalogId + '/replacement' : catalogId)],
       verifyChunks: true,
     });
-    write(JSON.stringify(review, null, 2));
+    write(markdown ? renderMarkdown(review) : JSON.stringify(review, null, 2));
     return review.verdict === 'observed-match-clean' ? 0 : 1;
   } catch {
     writeError('Custom catalog migration demo failed.');
