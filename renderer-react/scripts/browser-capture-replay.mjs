@@ -7,17 +7,18 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {chromium} from '@playwright/test';
 import {createServer} from 'vite';
 import {assertUniqueJsonMembers} from '../../src/json-member-evidence.mjs';
+import {MAX_INPUT_BYTES, MAX_LINE_BYTES, MAX_EVENTS, OPERATIONS, supportedCaptureVersion,
+  decodeBoundedV09Capture as decodeBrowserCapture,
+  decodeWebSocketServerCapture as decodeWebSocketBrowserCapture} from '../../src/websocket-server-capture.mjs';
+
+export {decodeBrowserCapture, decodeWebSocketBrowserCapture};
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'Usage: node scripts/browser-capture-replay.mjs --input PRIVATE.jsonl [--input-format jsonl|copilotkit-operations|websocket-frames|websocket-transcript] [--accept-v091] [--compat-copilotkit-basic-catalog] [--expect-client-action-frame PRIVATE.json] [--compare-client-data-model] [--click-single-button | --press-single-button-enter | --click-button-index N | --press-button-index-enter N] [--action-after-event-index N | --action-step EVENT:BUTTON:click|enter|space ... | --stop-after-event-index N] [--report-first-error] [--inspect-loading-placeholders | --reject-loading-placeholders] [--out NEW-REPORT.json]';
-const MAX_INPUT_BYTES = 512 * 1024;
-const MAX_LINE_BYTES = 64 * 1024;
-const MAX_EVENTS = 100;
 const MAX_BUTTON_INDEX = 31;
 const MAX_ACTION_STEPS = 8;
 const MAX_RENDERED_TEXT_BYTES = 128 * 1024;
 const MAX_KEYBOARD_TABS = 64;
-const OPERATIONS = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'];
 // CopilotKit's pinned Python helper default differs from the published v0.14 basic catalog ID.
 const COPILOTKIT_BASIC_CATALOG = 'https://a2ui.org/specification/v0_9/basic_catalog.json';
 const PUBLISHED_BASIC_CATALOG = 'https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json';
@@ -139,44 +140,6 @@ export function parseBrowserCaptureOptions(argv) {
 /** Strictly bounded local JSONL; no network, arbitrary commands or producer keys in output. */
 // Explicit compatibility lane: published core 0.14 processes v0.9.1 messages,
 // but the lab defaults to exact v0.9 capture validation.
-const supportedCaptureVersion = (version, acceptV091 = false) =>
-  version === 'v0.9' || (acceptV091 && version === 'v0.9.1');
-
-export function decodeBrowserCapture(raw, acceptV091 = false) {
-  if (typeof acceptV091 !== 'boolean') throw new Error('Invalid browser capture version option');
-  if (!Buffer.isBuffer(raw) || raw.length < 2 || raw.length > MAX_INPUT_BYTES ||
-      raw.at(-1) !== 10)
-    throw new Error('Invalid browser capture size or JSONL newline');
-  const lines = [];
-  let previous = 0;
-  for (let i = 0; i < raw.length; i++) {
-    if (raw[i] !== 10) continue;
-    if (i - previous > MAX_LINE_BYTES || lines.length >= MAX_EVENTS)
-      throw new Error('Invalid browser capture line or event count');
-    lines.push(raw.subarray(previous, i));
-    previous = i + 1;
-  }
-  let events;
-  try {
-    const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
-    events = lines.map(line => {
-      const contents = decoder.decode(line);
-      const message = JSON.parse(contents);
-      assertUniqueJsonMembers(contents, 'Browser capture JSON');
-      return message;
-    });
-  } catch {
-    throw new Error('Invalid browser capture UTF-8 or JSONL');
-  }
-  for (const message of events) {
-    if (!message || typeof message !== 'object' || Array.isArray(message) ||
-        !supportedCaptureVersion(message.version, acceptV091) ||
-        OPERATIONS.filter(operation => Object.hasOwn(message, operation)).length !== 1)
-      throw new Error('Invalid browser capture v0.9 message');
-  }
-  return events;
-}
-
 /** The public CopilotKit Python helper's saved v0.9 tool-result envelope.
  * In-memory normalization shares the strict existing JSONL browser validator. */
 export function decodeCopilotKitBrowserCapture(raw, compatBasicCatalog = false) {
@@ -210,47 +173,6 @@ export function decodeCopilotKitBrowserCapture(raw, compatBasicCatalog = false) 
     message.createSurface?.catalogId === COPILOTKIT_BASIC_CATALOG ?
       {...message, createSurface: {...message.createSurface, catalogId: PUBLISHED_BASIC_CATALOG}} : message) : messages;
   return decodeBrowserCapture(Buffer.from(replayMessages.map(message => JSON.stringify(message)).join('\n') + '\n'));
-}
-
-/** Server-to-client frames from the independent Go/React WebSocket producer.
- * This is an explicit transport import, not a network connection or a claim
- * that the producer's complete live application was executed here. */
-export function decodeWebSocketBrowserCapture(raw, acceptV091 = false) {
-  if (typeof acceptV091 !== 'boolean' || !Buffer.isBuffer(raw) ||
-      raw.length < 2 || raw.length > MAX_INPUT_BYTES || raw.at(-1) !== 10)
-    throw new Error('Invalid A2UI WebSocket capture size or option');
-  const messages = [];
-  const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
-  let frameStart = 0;
-  let frames = 0;
-  for (let i = 0; i < raw.length; i++) {
-    if (raw[i] !== 10) continue;
-    if (i - frameStart > MAX_LINE_BYTES || ++frames > MAX_EVENTS * 2 + 2)
-      throw new Error('Invalid A2UI WebSocket capture frame limit');
-    let frame;
-    try {
-      const contents = decoder.decode(raw.subarray(frameStart, i));
-      frame = JSON.parse(contents);
-      assertUniqueJsonMembers(contents, 'WebSocket capture JSON');
-    } catch {
-      throw new Error('Invalid A2UI WebSocket capture encoding or JSON');
-    }
-    frameStart = i + 1;
-    if (!frame || typeof frame !== 'object' || Array.isArray(frame) ||
-        Object.keys(frame).length !== 2)
-      throw new Error('Invalid A2UI WebSocket server frame');
-    if (frame.kind === 'status' && ['thinking', 'idle'].includes(frame.state)) continue;
-    if (frame.kind !== 'a2ui' || !frame.message ||
-        typeof frame.message !== 'object' || Array.isArray(frame.message) ||
-        messages.length >= MAX_EVENTS)
-      throw new Error('Invalid A2UI WebSocket server frame');
-    messages.push(frame.message);
-  }
-  if (!messages.length) throw new Error('Invalid A2UI WebSocket capture: no A2UI messages');
-  // Reuse the exact existing JSONL and protocol validation. No private
-  // values or server-provided error messages enter diagnostics.
-  return decodeBrowserCapture(Buffer.from(messages.map(message =>
-    JSON.stringify(message)).join('\n') + '\n'), acceptV091);
 }
 
 /** Developer-owned Go WebSocket transcript, with up to eight action turns.
