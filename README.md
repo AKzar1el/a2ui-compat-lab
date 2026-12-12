@@ -226,10 +226,24 @@ The additive `migrationGate: {ok, blockers}` verdict uses fixed reason codes
 and counts. Exit 0 means the advisory gate passed, exit 1 means blocked, and
 exit 2 means invalid evidence, options or output. The original exact
 comparison `ok` remains unchanged; do not combine this option with
-`--strict`. Markdown and JUnit formats remain specific to the scan
-comparison. Human output is aggregate only; inspect JSON privately before
+`--strict`. Human output is aggregate only; inspect JSON privately before
 sharing. This is recorded evidence review, not a signed attestation, dependency
 audit, renderer check or SDK release approval.
+
+For a CI step summary or JUnit test viewer, choose one of the offline formats:
+
+```bash
+node src/cli.mjs compare-parity --before out/python-before.json --after out/python-after.json --migration-gate --markdown --out out/parity-gate.md
+node src/cli.mjs compare-parity --before out/python-before.json --after out/python-after.json --migration-gate --junit --out out/parity-gate.xml
+```
+
+Markdown also supports exact comparison with `--strict`; JUnit requires
+`--migration-gate` and represents one advisory testcase, not one per fixture.
+A blocked gate produces a failed testcase; invalid evidence produces no report.
+Both formats preserve exit codes and refuse existing output files. They omit
+input fixture IDs, SDK labels, paths and digests, but aggregate counts and
+fixed reason codes may still be sensitive. Review your sharing policy and keep
+the original parity reports in a trusted evidence store. No SDK is re-run.
 
 Network-dependent published-release matrix (do not run on every commit or wake):
 

@@ -45,8 +45,9 @@ test('compare-parity CLI reports exact byte digests, drift and safe output', t =
   assert.deepEqual(JSON.parse(readFileSync(before, 'utf8')), report(false));
   assert.equal(run(...flags, '--migration-gate').status, 0);
   assert.equal(run(...flags, '--migration-gate', '--strict').status, 2);
-  assert.equal(run(...flags, '--migration-gate', '--markdown').status, 2);
-  assert.equal(run(...flags, '--migration-gate', '--junit').status, 2);
+  assert.equal(run(...flags, '--migration-gate', '--markdown', '--json').status, 2);
+  assert.equal(run(...flags, '--migration-gate', '--junit', '--markdown').status, 2);
+  assert.equal(run(...flags, '--junit').status, 2);
 });
 
 test('compare-parity rejects invalid byte evidence without publishing output', t => {
@@ -86,4 +87,57 @@ test('compare-parity migration gate blocks new divergence with private aggregate
   writeFileSync(after, JSON.stringify(report(false)).replace('"reportVersion":1', '"reportVersion":1,"reportVersion":1'));
   assert.equal(run(...flags, '--out', invalidOut).status, 2);
   assert.equal(existsSync(invalidOut), false);
+});
+
+test('compare-parity exposes privacy-reduced Markdown and CI JUnit migration reports', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-parity-formats-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const before = join(dir, 'before.json'), after = join(dir, 'after.json');
+  writeFileSync(before, JSON.stringify(report(false)));
+  writeFileSync(after, JSON.stringify(report(true, 'private-sdk-label')));
+  const flags = ['--before', before, '--after', after];
+  const md = join(dir, 'gate.md'), xml = join(dir, 'gate.xml');
+  const safe = result => {
+    for (const secret of [id, digest, 'private-sdk-label', dir])
+      assert.ok(!result.stdout.includes(secret), 'unexpected input evidence in output');
+  };
+  const pass = run(...flags, '--migration-gate', '--markdown', '--out', md);
+  assert.equal(pass.status, 0, pass.stderr);
+  assert.match(pass.stdout, /Migration gate: PASS/);
+  assert.match(pass.stdout, /Resolved disagreements \| 1/);
+  assert.equal(readFileSync(md, 'utf8'), pass.stdout);
+  safe(pass);
+  const strict = run(...flags, '--strict', '--markdown');
+  assert.equal(strict.status, 1, strict.stderr);
+  assert.match(strict.stdout, /DRIFT/);
+  assert.ok(!strict.stdout.includes('Migration gate:'));
+  safe(strict);
+  const junit = run(...flags, '--migration-gate', '--junit', '--out', xml);
+  assert.equal(junit.status, 0, junit.stderr);
+  assert.match(junit.stdout, /name="A2UI cross-SDK parity migration"/);
+  assert.match(junit.stdout, /tests="1" failures="0" errors="0" skipped="0"/);
+  assert.ok(!junit.stdout.includes('<failure'));
+  assert.equal(readFileSync(xml, 'utf8'), junit.stdout);
+  safe(junit);
+  assert.equal(run(...flags, '--migration-gate', '--junit', '--out', xml).status, 2);
+  assert.equal(readFileSync(xml, 'utf8'), junit.stdout);
+  writeFileSync(before, JSON.stringify(report(true)));
+  writeFileSync(after, JSON.stringify(report(false, 'private-sdk-label')));
+  for (const format of ['--markdown', '--junit']) {
+    const blocked = run(...flags, '--migration-gate', format);
+    assert.equal(blocked.status, 1, blocked.stderr);
+    assert.match(blocked.stdout, /new-cross-sdk-disagreements/);
+    assert.match(blocked.stdout, /web-core-away-from-reference/);
+    if (format === '--junit') {
+      assert.match(blocked.stdout, /tests="1" failures="1"/);
+      assert.match(blocked.stdout, /<failure message="Migration gate blocked">/);
+    } else assert.match(blocked.stdout, /Migration gate: BLOCKED/);
+    safe(blocked);
+  }
+  writeFileSync(after, '{"reportVersion":1,"reportVersion":1}');
+  const invalidOut = join(dir, 'invalid.xml');
+  const invalid = run(...flags, '--migration-gate', '--junit', '--out', invalidOut);
+  assert.equal(invalid.status, 2);
+  assert.equal(existsSync(invalidOut), false);
+  assert.equal(invalid.stdout, '');
 });
