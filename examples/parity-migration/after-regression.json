@@ -1,0 +1,34 @@
+{
+  "reportVersion": 1,
+  "sourceScanSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "pythonCoreVersion": "DEMO_PYTHON",
+  "webCoreVersion": "DEMO_WEB_AFTER",
+  "referenceImplementation": "DEMO_REFERENCE",
+  "cases": 2,
+  "baselineMatches": true,
+  "crossSdkDisagreements": [
+    "DEMO_DISAGREEMENT",
+    "DEMO_CONTROL"
+  ],
+  "pythonReferenceMismatches": [],
+  "rows": [
+    {
+      "id": "DEMO_DISAGREEMENT",
+      "fixtureSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pythonCoreValid": true,
+      "webCoreValid": false,
+      "referenceValid": true,
+      "pythonMatchesReference": true,
+      "pythonDiffersFromWebCore": true
+    },
+    {
+      "id": "DEMO_CONTROL",
+      "fixtureSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "pythonCoreValid": true,
+      "webCoreValid": false,
+      "referenceValid": true,
+      "pythonMatchesReference": true,
+      "pythonDiffersFromWebCore": true
+    }
+  ]
+}

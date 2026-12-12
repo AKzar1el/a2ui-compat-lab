@@ -245,6 +245,10 @@ input fixture IDs, SDK labels, paths and digests, but aggregate counts and
 fixed reason codes may still be sensitive. Review your sharing policy and keep
 the original parity reports in a trusted evidence store. No SDK is re-run.
 
+Try the [cross-SDK parity migration CI starter](examples/parity-migration/README.md)
+with public synthetic passing and blocked reports, a copyable workflow pinned
+to verified main, and opt-in sharing of reduced JUnit metadata.
+
 Network-dependent published-release matrix (do not run on every commit or wake):
 
 ```bash
