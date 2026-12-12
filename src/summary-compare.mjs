@@ -2,11 +2,11 @@
 import {execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
-import {dirname, resolve} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
-const USAGE = 'Usage: node src/summary-compare.mjs (--before baseline-summary.json | --before-capture before.jsonl) (--after summary.json | --after-capture after.jsonl) [--before-format jsonl|copilotkit-operations|websocket-frames] [--after-format jsonl|copilotkit-operations|websocket-frames] [--before-accept-v091] [--after-accept-v091] [--verify-chunks] [--compare-surface-targets] [--strict] [--out result.json]';
+const USAGE = 'Usage: node src/summary-compare.mjs (--before baseline-summary.json | --before-capture before.jsonl) (--after summary.json | --after-capture after.jsonl) [--before-format jsonl|copilotkit-operations|websocket-frames] [--after-format jsonl|copilotkit-operations|websocket-frames] [--before-accept-v091] [--after-accept-v091] [--verify-chunks] [--compare-surface-targets] [--strict] [--out result.json | --report-dir NEW-DIRECTORY]';
 const MAX_REPORT_BYTES = 4 * 1024 * 1024;
 const MAX_STEPS = 10000;
 const MAX_REVIEW_INDICES = 100;
@@ -73,7 +73,7 @@ function parseArgs(argv) {
       const key = arg === '--before-format' ? 'beforeFormat' : 'afterFormat';
       if (options[key]) throw new Error(USAGE);
       options[key] = argv[++i];
-    } else if (['--before', '--before-capture', '--after', '--after-capture', '--out'].includes(arg) &&
+    } else if (['--before', '--before-capture', '--after', '--after-capture', '--out', '--report-dir'].includes(arg) &&
         argv[i + 1] && !argv[i + 1].startsWith('--')) {
       const key = arg === '--after-capture' ? 'afterCapture' :
         arg === '--before-capture' ? 'beforeCapture' : arg.slice(2);
@@ -85,6 +85,7 @@ function parseArgs(argv) {
   }
   if (Boolean(options.before) === Boolean(options.beforeCapture) ||
       Boolean(options.after) === Boolean(options.afterCapture) ||
+      (options.out && options['report-dir']) ||
       (options.verifyChunks && !options.beforeCapture && !options.afterCapture) ||
       (options.compareSurfaceTargets && (!options.beforeCapture || !options.afterCapture)) ||
       (options.beforeFormat && !options.beforeCapture) ||
@@ -190,6 +191,71 @@ function compareSummaries(before, after, surfaceTargetDigests = null) {
   };
 }
 
+// Both human and CI formats use only fixed labels and validated integers
+// from compareSummaries; never include private inputs or producer metadata.
+function formatReview(report) {
+  const lines = [
+    '# A2UI headless structural comparison',
+    '',
+    '**' + report.result + '**',
+    '',
+    '- Before: ' + report.beforeEvents + ' events; chunks verified: ' + (report.beforeChunksVerified ? 'yes' : 'no'),
+    '- After: ' + report.afterEvents + ' events; chunks verified: ' + (report.afterChunksVerified ? 'yes' : 'no'),
+    '- Chunk-verification coverage changed: ' + (report.verificationCoverageChanged ? 'yes' : 'no'),
+    '- Surface routing: ' + (report.surfaceTargetsCompared ? 'compared' : 'not compared'),
+    '- Changed steps: ' + report.changedSteps,
+    '',
+  ];
+  if (report.differences.length) {
+    lines.push('| Event index (zero-based) | Changed fields |', '| ---: | --- |');
+    for (const {index, fields} of report.differences)
+      lines.push('| ' + index + ' | ' + fields.join(', ') + ' |');
+    lines.push('');
+  }
+  if (report.omittedDifferences)
+    lines.push('Additional changed steps omitted: ' + report.omittedDifferences, '');
+  if (report.verificationCoverageChanged)
+    lines.push('Review the change in chunk-verification coverage before interpreting this comparison.', '');
+  if (report.changedSteps)
+    lines.push('Review the indicated event indices in your private captures.', '');
+  lines.push('Structural evidence only: model values, browser rendering and native v0.9.1 behavior are not tested.', '');
+  return lines.join('\n');
+}
+
+function formatJUnit(report) {
+  const drift = report.result === 'DRIFT';
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuite name="a2ui-headless-structure" tests="1" failures="' + (drift ? 1 : 0) + '" errors="0" skipped="0">',
+    '  <testcase classname="a2ui.headless" name="structural migration">',
+  ];
+  if (drift) {
+    lines.push('    <failure message="Structural drift">' +
+      'Changed steps: ' + report.changedSteps + '; chunk-verification coverage changed: ' +
+      (report.verificationCoverageChanged ? 'yes' : 'no') + '. Review comparison.md for event indices.</failure>');
+  }
+  lines.push('  </testcase>', '</testsuite>', '');
+  return lines.join('\n');
+}
+
+function writeReportBundle(dir, report, json) {
+  const files = [
+    ['comparison.json', json],
+    ['comparison.md', formatReview(report)],
+    ['comparison.xml', formatJUnit(report)],
+  ];
+  try {
+    mkdirSync(dirname(dir), {recursive: true});
+    mkdirSync(dir); // Exclusive directory, including an existing symlink.
+    for (const [name, content] of files)
+      writeFileSync(join(dir, name), content, {flag: 'wx'});
+  } catch {
+    // Preserve partial evidence on an IO failure; never remove existing data.
+    throw new Error('Cannot create fresh summary comparison report directory; path omitted');
+  }
+  console.error('Wrote summary comparison report bundle');
+}
+
 function saveReport(path, content) {
   try {
     mkdirSync(dirname(path), {recursive: true});
@@ -221,7 +287,8 @@ try {
     const report = compareSummaries(before.summary, after.summary, privateKey ?
       [before.privateDigests, after.privateDigests] : null);
     const output = JSON.stringify(report, null, 2) + '\n';
-    if (args.out) saveReport(args.out, output);
+    if (args['report-dir']) writeReportBundle(args['report-dir'], report, output);
+    else if (args.out) saveReport(args.out, output);
     else process.stdout.write(output);
     if (args.strict && report.result === 'DRIFT') process.exitCode = 1;
   }

@@ -211,3 +211,25 @@ not native v0.9.1 support, value-level parity, a network test or a renderer
 result. Raw values, IDs, capture paths and keyed digests are never emitted
 by the structural comparator. Review metadata before sharing; use the
 Chromium comparator for observed rendering and interaction evidence.
+
+### Produce a CI-ready structural report bundle
+
+For a reviewable headless gate, add `--report-dir` to the same comparison:
+
+```sh
+node src/summary-compare.mjs --before-capture fixtures/lifecycle-v09.jsonl --after-capture examples/consumer-ci/websocket-v091.jsonl --after-format websocket-frames --after-accept-v091 --verify-chunks --compare-surface-targets --strict --report-dir out/headless-review
+```
+
+A single replay pair writes `comparison.json` (unchanged JSON contract),
+`comparison.md` (event indices, fixed changed-field labels, verification
+coverage and surface-routing comparison status) and `comparison.xml` (one
+JUnit structural assertion). The public sample matches and exits 0. Drift
+writes all three reports before exit 1 under `--strict`; the JUnit assertion
+records drift even without that flag. Invalid input exits 2 without creating
+a report directory. Output errors also exit 2; partial files from an IO
+failure are retained for inspection. Use a new directory each time;
+`--report-dir` and `--out` cannot be combined. Default stdout JSON is unchanged.
+
+Publish only reviewed reports, preferably opt-in, because event counts and
+ordering can reveal workflow structure. Never publish raw captures. These
+artifacts do not establish rendered UI, action-value or native v0.9.1 parity.
