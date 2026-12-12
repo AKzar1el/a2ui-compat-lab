@@ -180,3 +180,34 @@ different captures can produce identical structural summaries, and a changed
 model value with unchanged structure will not count as drift. Treat a MATCH as
 equivalent **observed shape only**. Counts, operation sequences and timing order
 can still be sensitive workflow metadata; review before sharing.
+
+### Compare saved WebSocket server frames without Chromium
+
+A developer with saved server-to-client frames can run the same structural
+gate using only the root pinned published core SDK. For a public synthetic
+example (five lifecycle messages and two status frames), run from the lab root:
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+node src/summary-compare.mjs --before-capture fixtures/lifecycle-v09.jsonl --after-capture examples/consumer-ci/websocket-v091.jsonl --after-format websocket-frames --after-accept-v091 --verify-chunks --compare-surface-targets --strict
+```
+
+Expected exit 0: MATCH, five events on each side, verified chunks and keyed
+surface routing compared. Status frames are excluded. Replace the public
+paths with your private captures; use '--before-format websocket-frames'
+when the baseline is also wrapped, and explicitly opt in to v0.9.1 on each
+wrapped side independently. An unaccepted version, malformed frame or
+unsupported format returns exit 2 from the comparator with a redacted
+diagnostic; a structural drift returns exit 1 under '--strict'.
+
+The server-frame import shares the browser validator's bounded, strict
+JSONL decoder (512 KiB, 64 KiB per frame, at most 100 messages and 202 total
+frames). Only explicit A2UI and thinking/idle status frames are accepted;
+bidirectional action transcripts and arbitrary wrappers are not supported.
+The import is in memory and accepts v0.9.1 only by normalizing its version
+to the existing v0.9 replay lane. Chunk verification covers the normalized
+A2UI JSONL, not original WebSocket wire bytes. This is a structural gate,
+not native v0.9.1 support, value-level parity, a network test or a renderer
+result. Raw values, IDs, capture paths and keyed digests are never emitted
+by the structural comparator. Review metadata before sharing; use the
+Chromium comparator for observed rendering and interaction evidence.

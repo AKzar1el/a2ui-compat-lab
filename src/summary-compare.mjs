@@ -6,7 +6,7 @@ import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
-const USAGE = 'Usage: node src/summary-compare.mjs (--before baseline-summary.json | --before-capture before.jsonl) (--after summary.json | --after-capture after.jsonl) [--before-format jsonl|copilotkit-operations] [--after-format jsonl|copilotkit-operations] [--verify-chunks] [--compare-surface-targets] [--strict] [--out result.json]';
+const USAGE = 'Usage: node src/summary-compare.mjs (--before baseline-summary.json | --before-capture before.jsonl) (--after summary.json | --after-capture after.jsonl) [--before-format jsonl|copilotkit-operations|websocket-frames] [--after-format jsonl|copilotkit-operations|websocket-frames] [--before-accept-v091] [--after-accept-v091] [--verify-chunks] [--compare-surface-targets] [--strict] [--out result.json]';
 const MAX_REPORT_BYTES = 4 * 1024 * 1024;
 const MAX_STEPS = 10000;
 const MAX_REVIEW_INDICES = 100;
@@ -64,8 +64,12 @@ function parseArgs(argv) {
       options.verifyChunks = true;
     } else if (arg === '--compare-surface-targets' && !options.compareSurfaceTargets) {
       options.compareSurfaceTargets = true;
+    } else if (['--before-accept-v091', '--after-accept-v091'].includes(arg)) {
+      const key = arg === '--before-accept-v091' ? 'beforeAcceptV091' : 'afterAcceptV091';
+      if (options[key]) throw new Error(USAGE);
+      options[key] = true;
     } else if (['--before-format', '--after-format'].includes(arg) &&
-        ['jsonl', 'copilotkit-operations'].includes(argv[i + 1])) {
+        ['jsonl', 'copilotkit-operations', 'websocket-frames'].includes(argv[i + 1])) {
       const key = arg === '--before-format' ? 'beforeFormat' : 'afterFormat';
       if (options[key]) throw new Error(USAGE);
       options[key] = argv[++i];
@@ -84,7 +88,9 @@ function parseArgs(argv) {
       (options.verifyChunks && !options.beforeCapture && !options.afterCapture) ||
       (options.compareSurfaceTargets && (!options.beforeCapture || !options.afterCapture)) ||
       (options.beforeFormat && !options.beforeCapture) ||
-      (options.afterFormat && !options.afterCapture))
+      (options.afterFormat && !options.afterCapture) ||
+      (options.beforeAcceptV091 && options.beforeFormat !== 'websocket-frames') ||
+      (options.afterAcceptV091 && options.afterFormat !== 'websocket-frames'))
     throw new Error(USAGE);
   return options;
 }
@@ -115,13 +121,14 @@ function readSummary(path) {
 // Use the existing pinned-SDK capture CLI in a bounded, shell-free child process.
 // It emits only the allowlisted safe summary; raw capture reports are never
 // written to disk or returned in parent diagnostics.
-function summaryFromCapture(path, verifyChunks, inputFormat = 'jsonl', privateKey = null) {
+function summaryFromCapture(path, verifyChunks, inputFormat = 'jsonl', privateKey = null, acceptV091 = false) {
   let output;
   try {
     output = execFileSync(process.execPath, [
       fileURLToPath(new URL('./replay-file.mjs', import.meta.url)),
       '--input', path, '--summary',
-      ...(inputFormat === 'copilotkit-operations' ? ['--input-format', inputFormat] : []),
+      ...(inputFormat !== 'jsonl' ? ['--input-format', inputFormat] : []),
+      ...(acceptV091 ? ['--accept-v091'] : []),
       ...(verifyChunks ? ['--verify-chunks'] : []),
       ...(privateKey ? ['--internal-surface-target-digests'] : []),
     ], {encoding: 'utf8', timeout: 30000, maxBuffer: MAX_REPORT_BYTES,
@@ -208,9 +215,9 @@ try {
     // This key exists for one comparison only; target digests never appear in output or files.
     const privateKey = args.compareSurfaceTargets ? randomBytes(32).toString('hex') : null;
     const before = args.beforeCapture ? summaryFromCapture(args.beforeCapture, args.verifyChunks,
-      args.beforeFormat, privateKey) : {summary: readSummary(args.before), privateDigests: null};
+      args.beforeFormat, privateKey, args.beforeAcceptV091) : {summary: readSummary(args.before), privateDigests: null};
     const after = args.afterCapture ? summaryFromCapture(args.afterCapture, args.verifyChunks,
-      args.afterFormat, privateKey) : {summary: readSummary(args.after), privateDigests: null};
+      args.afterFormat, privateKey, args.afterAcceptV091) : {summary: readSummary(args.after), privateDigests: null};
     const report = compareSummaries(before.summary, after.summary, privateKey ?
       [before.privateDigests, after.privateDigests] : null);
     const output = JSON.stringify(report, null, 2) + '\n';

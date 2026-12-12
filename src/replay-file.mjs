@@ -5,13 +5,14 @@ import {dirname, resolve} from 'node:path';
 import {parseJsonLines, parseJsonLinesBytes, replayV09} from './replay.mjs';
 import {installedWebCoreLabel} from './implementation-provenance.mjs';
 import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
+import {decodeWebSocketServerCapture} from './websocket-server-capture.mjs';
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024;
 const MAX_FRAMES = 10000;
 // Keep the opt-in 1-byte transport replay bounded on real-world captures.
 const MAX_CHUNK_VERIFY_BYTES = 512 * 1024;
-const USAGE = 'Usage: node src/replay-file.mjs --input capture.jsonl [--out report.json] [--verify-chunks] [--summary] [--stream-efficiency] [--input-format copilotkit-operations]';
+const USAGE = 'Usage: node src/replay-file.mjs --input capture.jsonl [--out report.json] [--verify-chunks] [--summary] [--stream-efficiency] [--input-format jsonl|copilotkit-operations|websocket-frames] [--accept-v091]';
 
 // Emit only protocol-defined operation names; never copy producer-controlled keys.
 const EVENT_OPERATIONS = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'];
@@ -89,8 +90,14 @@ function options(argv) {
   let summary = false;
   let streamEfficiency = false;
   let internalSurfaceTargetDigests = false;
+  let acceptV091 = false;
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i];
+    if (key === '--accept-v091') {
+      if (acceptV091) throw new Error(USAGE);
+      acceptV091 = true;
+      continue;
+    }
     if (key === '--summary') {
       if (summary) throw new Error(USAGE);
       summary = true;
@@ -118,11 +125,12 @@ function options(argv) {
     result[key] = next;
   }
   const inputFormat = result['--input-format'] ?? 'jsonl';
-  if (!result['--input'] || !['jsonl', 'copilotkit-operations'].includes(inputFormat) ||
+  if (!result['--input'] || !['jsonl', 'copilotkit-operations', 'websocket-frames'].includes(inputFormat) ||
       (streamEfficiency && !summary) ||
       (internalSurfaceTargetDigests && (!summary || result['--out'] ||
         !/^[a-f0-9]{64}$/.test(process.env.A2UI_PRIVATE_SURFACE_TARGET_KEY ?? ''))) ||
-      (inputFormat === 'copilotkit-operations' && !summary)) throw new Error(USAGE);
+      (inputFormat !== 'jsonl' && !summary) ||
+      (acceptV091 && inputFormat !== 'websocket-frames')) throw new Error(USAGE);
   return {
     input: resolve(result['--input']),
     inputFormat,
@@ -131,6 +139,7 @@ function options(argv) {
     summary,
     streamEfficiency,
     internalSurfaceTargetDigests,
+    acceptV091,
   };
 }
 
@@ -177,6 +186,14 @@ function decodeCopilotKitOperations(raw) {
   if (normalized.length > MAX_INPUT_BYTES)
     throw new RangeError('Normalized CopilotKit capture exceeds 4 MiB');
   return normalized;
+}
+// The imported stream is an explicit normalized v0.9 replay, not proof of
+// native v0.9.1 support or original WebSocket transport chunk equivalence.
+function decodeWebSocketOperations(raw, acceptV091) {
+  const messages = redactCaptureError('WebSocket decoding', () =>
+    decodeWebSocketServerCapture(raw, acceptV091));
+  return Buffer.from(messages.map(message => JSON.stringify(message.version === 'v0.9.1'
+    ? {...message, version: 'v0.9'} : message)).join('\n') + '\n', 'utf8');
 }
 function replayCapture(raw, {verifyChunks = false, summary = false, streamEfficiency = false} = {}) {
   if (raw.length === 0 || raw.length > MAX_INPUT_BYTES)
@@ -270,13 +287,14 @@ function writeCaptureReport(out, report) {
 
 try {
   const {input, inputFormat, out, help, verifyChunks, summary, streamEfficiency,
-    internalSurfaceTargetDigests} = options(process.argv.slice(2));
+    internalSurfaceTargetDigests, acceptV091} = options(process.argv.slice(2));
   if (help) {
     console.log(USAGE);
   } else {
     const raw = readCaptureFile(input);
     const capture = inputFormat === 'copilotkit-operations'
-      ? decodeCopilotKitOperations(raw) : raw;
+      ? decodeCopilotKitOperations(raw) : inputFormat === 'websocket-frames'
+        ? decodeWebSocketOperations(raw, acceptV091) : raw;
     const observed = replayCapture(capture, {verifyChunks, summary, streamEfficiency});
     // A shareable structural summary never includes capture values, IDs, or its
     // digest; raw evidence remains private unless the caller explicitly omits --summary.
