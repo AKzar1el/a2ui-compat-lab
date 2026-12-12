@@ -233,3 +233,6 @@ failure are retained for inspection. Use a new directory each time;
 Publish only reviewed reports, preferably opt-in, because event counts and
 ordering can reveal workflow structure. Never publish raw captures. These
 artifacts do not establish rendered UI, action-value or native v0.9.1 parity.
+
+For a copyable, manual consumer CI recipe with matching and drifting public
+WebSocket fixtures, see the [headless structural CI starter](../examples/headless-structural-ci/README.md).

@@ -1,0 +1,69 @@
+# Copy to YOUR repository's .github/workflows/a2ui-headless-structure.yml.
+# Inactive Lab example. Review security policy and supply trusted local captures.
+name: A2UI headless structural gate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout verified compatibility lab
+        uses: actions/checkout@v4
+        with:
+          repository: AKzar1el/a2ui-compat-lab
+          ref: e3b8636df8e4eebdb8844d79f044dd7373818a3f
+          path: a2ui-lab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned headless SDK
+        working-directory: a2ui-lab
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Compare trusted captures
+        id: compare
+        shell: bash
+        env:
+          LAB_ROOT: a2ui-lab
+          # Replace with paths from your trusted capture-generation step.
+          BEFORE_CAPTURE: ci/a2ui-before.jsonl
+          AFTER_CAPTURE: ci/a2ui-after-websocket.jsonl
+        run: |
+          set -euo pipefail
+          parent="$(mktemp -d "$RUNNER_TEMP/a2ui-headless.XXXXXX")"
+          reports="$parent/reports"
+          status=0
+          node "$LAB_ROOT/src/summary-compare.mjs" \
+            --before-capture "$BEFORE_CAPTURE" --after-capture "$AFTER_CAPTURE" \
+            --after-format websocket-frames --after-accept-v091 \
+            --verify-chunks --compare-surface-targets --strict \
+            --report-dir "$reports" || status=$?
+          case "$status" in
+            0|1)
+              # Expose only complete, validated bundles, including strict drift.
+              for file in comparison.json comparison.md comparison.xml; do
+                test -f "$reports/$file" || exit 2
+              done
+              printf 'report_dir=%s\n' "$reports" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+          exit "$status"
+      # Structural metadata can still be sensitive; explicitly opt in.
+      - name: Upload reviewed structural metadata
+        if: ${{ always() && vars.A2UI_SHARE_HEADLESS_METADATA == 'true' && steps.compare.outputs.report_dir != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2ui-headless-structure
+          path: |
+            ${{ steps.compare.outputs.report_dir }}/comparison.json
+            ${{ steps.compare.outputs.report_dir }}/comparison.md
+            ${{ steps.compare.outputs.report_dir }}/comparison.xml
+          if-no-files-found: error
+          retention-days: 1
