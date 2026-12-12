@@ -280,6 +280,8 @@ This produces a privacy-reduced JSON count of matches, improved resolution (prev
 
 With `--strict`, exit 0 means every recorded observation matches its expected outcome, 1 means at least one improvement, regression or inconclusive result, and 2 means invalid evidence or invocation. Without `--strict`, a valid review exits 0 even when it reports drift. No registry access or input modification is performed.
 
+Try the [archived package-resolution review CI starter](examples/release-review/README.md) for copyable synthetic reports, a pinned offline consumer workflow, and opt-in sharing of reduced review metadata.
+
 ### Review SDK upgrades without overwriting evidence
 
 Save a scan report **before** upgrading the pinned dependency, then scan again after the update. The scan records the **installed** `@a2ui/web_core` version rather than the expected baseline version. A version mismatch fails `scan --strict` even if all discrepancy IDs remain unchanged. The strict baseline also validates the observed report's row decisions and totals, and checks its complete fixture ID set against the current checked-in fixture suite. Missing or unexpected fixture IDs are reported separately from newly observed or resolved discrepancies; changing the fixture definitions themselves still requires review.
