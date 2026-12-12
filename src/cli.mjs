@@ -12,7 +12,7 @@ function usage() {
   console.log('  node src/cli.mjs scan [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs releases [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict | --migration-gate] [--json | --markdown | --junit] [--out FILE]');
-  console.log('  node src/cli.mjs compare-parity --before FILE --after FILE [--strict | --migration-gate] [--json] [--out FILE]');
+  console.log('  node src/cli.mjs compare-parity --before FILE --after FILE [--strict | --migration-gate] [--json | --markdown | --junit] [--out FILE]');
   console.log('  node src/cli.mjs doctor [--strict] [--json] [--out FILE]  (offline install check)');
   console.log('  node src/cli.mjs --version');
   console.log('  npm test  (offline, deterministic regression tests)');
@@ -163,18 +163,80 @@ function formatComparisonMarkdown(report) {
   return lines.join('\n') + '\n';
 }
 
+function formatParityMarkdown(report) {
+  const {crossSdk, python, webCore, needsEvidenceReview} = report;
+  const counts = [
+    ['Common fixtures', report.commonFixtures],
+    ['Comparable fixtures', report.comparableFixtures],
+    ['Resolved disagreements', crossSdk.resolved.length],
+    ['New disagreements', crossSdk.newlyObserved.length],
+    ['Persistent disagreements', crossSdk.persistent.length],
+    ['Reversed disagreements', crossSdk.directionChanged.length],
+    ['Stable agreement', crossSdk.stableAgreement.length],
+    ['Python decisions toward reference', python.towardReference.length],
+    ['Python decisions away from reference', python.awayFromReference.length],
+    ['Web core decisions toward reference', webCore.towardReference.length],
+    ['Web core decisions away from reference', webCore.awayFromReference.length],
+    ['Decisions needing evidence review', needsEvidenceReview.length],
+    ['Added fixtures', report.addedFixtures.length],
+    ['Removed fixtures', report.removedFixtures.length],
+  ];
+  const reasons = ['fixture-fingerprint-changed', 'reference-implementation-changed',
+    'reference-decision-changed', 'python-label-unchanged', 'web-core-label-unchanged'];
+  const lines = [
+    '# A2UI cross-SDK parity review', '',
+    '**' + (report.ok ? 'MATCH' : 'DRIFT') + '**', '',
+    '- Python SDK label changed: ' + (report.pythonVersionChanged ? 'yes' : 'no'),
+    '- Web core SDK label changed: ' + (report.webCoreVersionChanged ? 'yes' : 'no'),
+    '- Reference implementation label changed: ' + (report.referenceImplementationChanged ? 'yes' : 'no'),
+    '- Baseline verdict changed: ' + (report.baselineVerdictChanged ? 'yes' : 'no'),
+    '', '| Evidence | Count |', '| --- | ---: |',
+    ...counts.map(([label, count]) => '| ' + label + ' | ' + count + ' |'),
+    '', '## Evidence review reasons', '',
+    '| Reason | Fixtures |', '| --- | ---: |',
+    ...reasons.map(reason => '| ' + reason + ' | ' +
+      needsEvidenceReview.filter(item => item.reasons.includes(reason)).length + ' |'),
+    '', 'Counts can overlap; agreement between SDKs is not necessarily correctness.', '',
+  ];
+  if (report.migrationGate) {
+    lines.push('## Opt-in migration gate', '',
+      '**Migration gate: ' + (report.migrationGate.ok ? 'PASS' : 'BLOCKED') + '**', '',
+      'Archived parity evidence only; not upgrade approval.', '');
+    if (report.migrationGate.blockers.length)
+      lines.push('| Blocker | Count |', '| --- | ---: |',
+        ...report.migrationGate.blockers.map(({reason, count}) => '| ' + reason + ' | ' + count + ' |'), '');
+  }
+  lines.push('## Next steps', '');
+  if (python.awayFromReference.length || webCore.awayFromReference.length)
+    lines.push('- Investigate decisions away from the reference even if both SDKs agree.');
+  if (python.towardReference.length || webCore.towardReference.length)
+    lines.push('- Review improvements before separately changing the pinned baseline.');
+  if (needsEvidenceReview.length || report.addedFixtures.length || report.removedFixtures.length ||
+      report.referenceImplementationChanged)
+    lines.push('- Repeat both parity runs with identical fixture definitions and reference configuration.');
+  if (report.pythonVersionChanged || report.webCoreVersionChanged ||
+      needsEvidenceReview.some(item => item.reasons.includes('python-label-unchanged') ||
+        item.reasons.includes('web-core-label-unchanged')))
+    lines.push('- Verify recorded SDK versions against the actual installed packages.');
+  lines.push('- Keep original JSON evidence locally for fixture-level review. Counts may still be sensitive.');
+  return lines.join('\n') + '\n';
+}
+
 // A JUnit testcase represents the single advisory gate, not individual fixtures.
 function formatMigrationJunit(report) {
   const {ok, blockers} = report.migrationGate;
+  const parity = report.kind === 'python-parity-comparison';
+  const suite = parity ? 'A2UI cross-SDK parity migration' : 'A2UI SDK scan migration';
+  const classname = parity ? 'a2ui.parity.migration' : 'a2ui.scan.migration';
   const failures = ok ? 0 : 1;
   const counts = 'tests="1" failures="' + failures + '" errors="0" skipped="0"';
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<testsuites ' + counts + '>',
-    '  <testsuite name="A2UI SDK scan migration" ' + counts + '>',
-    '    <testcase classname="a2ui.scan.migration" name="Advisory migration gate">',
+    '  <testsuite name="' + suite + '" ' + counts + '>',
+    '    <testcase classname="' + classname + '" name="Advisory migration gate">',
   ];
-  // Blocker names are fixed by compareScans; counts are derived from validated
+  // Blocker names are fixed by the comparators; counts are derived from validated
   // reports. Never include fixture IDs, user labels, paths or hashes here.
   if (!ok) {
     lines.push('      <failure message="Migration gate blocked">' +
@@ -188,10 +250,10 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.migrationGate && (!['compare', 'compare-parity'].includes(args.verb) || args.strict))
     throw new Error('--migration-gate requires compare or compare-parity and cannot be combined with --strict');
-  if (args.markdown && (args.verb !== 'compare' || args.json))
-    throw new Error('--markdown is compare-only and cannot be combined with --json');
-  if (args.junit && (args.verb !== 'compare' || !args.migrationGate || args.json || args.markdown))
-    throw new Error('--junit requires compare --migration-gate and cannot be combined with --json or --markdown');
+  if (args.markdown && (!['compare', 'compare-parity'].includes(args.verb) || args.json))
+    throw new Error('--markdown requires compare or compare-parity and cannot be combined with --json');
+  if (args.junit && (!['compare', 'compare-parity'].includes(args.verb) || !args.migrationGate || args.json || args.markdown))
+    throw new Error('--junit requires a comparison with --migration-gate and cannot be combined with --json or --markdown');
   if (args.verb === 'help' || args.verb === '--help') return usage();
   if (args.verb === '--version' || args.verb === 'version') {
     if (args.strict || args.json || args.out || args.before || args.after)
@@ -233,7 +295,8 @@ async function main() {
     report = inspectInstallation();
   }
   const ok = args.verb === 'scan' ? report.baseline.ok : report.ok;
-  const formatted = args.markdown ? formatComparisonMarkdown(report) :
+  const formatted = args.markdown ?
+    (args.verb === 'compare-parity' ? formatParityMarkdown(report) : formatComparisonMarkdown(report)) :
     args.junit ? formatMigrationJunit(report) : null;
   if (args.out) {
     const target = resolve(args.out);
