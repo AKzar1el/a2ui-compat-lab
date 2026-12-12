@@ -270,6 +270,16 @@ An exit status of zero is not sufficient when the same probe emits an authoritat
 
 The probe also explicitly selects local installation, lockfile format 3 and retention of resolved package URLs. A zero exit must produce a readable lockfile with the generated project's identity and every exact direct package pin, with no linked or differently named substitutions. Each direct package must have a well-formed HTTP(S) resolution URL without embedded credentials or a fragment and validly encoded SHA-1, SHA-256, SHA-384 or SHA-512 integrity digest metadata. Local files, Git sources, absent URLs and missing or malformed digests cannot prove published-release resolution. Registry mirrors remain supported. Missing, malformed or contradictory lockfile metadata reports `invalid-resolution-evidence` instead of `resolves`. This checks direct resolution metadata, not registry identity, actual package-content integrity or the full transitive dependency graph; no tarball bytes are verified by the lockfile-only probe.
 
+### Review a saved package-resolution report offline
+
+```bash
+node src/release-review.mjs --input out/releases.json --strict
+```
+
+This produces a privacy-reduced JSON count of matches, improved resolution (previously expected conflict), regressed resolution (previously expected success), and inconclusive infrastructure or other install errors. Inconclusive probes are not compatibility regressions or successes; the fixed reason counts indicate whether to retry registry access, inspect runner health, or investigate npm output. The reviewer checks recorded row classifications, pinned case metadata and consistency of the baseline verdict. It does not rerun npm, authenticate the archived evidence, or certify an upgrade. It omits raw diagnostics, package pins, identifiers, paths and free-text actions. Keep the original report private; use a different file if redirecting the summary.
+
+With `--strict`, exit 0 means every recorded observation matches its expected outcome, 1 means at least one improvement, regression or inconclusive result, and 2 means invalid evidence or invocation. Without `--strict`, a valid review exits 0 even when it reports drift. No registry access or input modification is performed.
+
 ### Review SDK upgrades without overwriting evidence
 
 Save a scan report **before** upgrading the pinned dependency, then scan again after the update. The scan records the **installed** `@a2ui/web_core` version rather than the expected baseline version. A version mismatch fails `scan --strict` even if all discrepancy IDs remain unchanged. The strict baseline also validates the observed report's row decisions and totals, and checks its complete fixture ID set against the current checked-in fixture suite. Missing or unexpected fixture IDs are reported separately from newly observed or resolved discrepancies; changing the fixture definitions themselves still requires review.

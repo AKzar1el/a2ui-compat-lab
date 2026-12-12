@@ -1,0 +1,89 @@
+import {closeSync, constants, fstatSync, openSync, readSync, statSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+import {getReleaseCases} from './releases.mjs';
+import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
+
+const MAX_BYTES = 8 * 1024 * 1024;
+const failureKinds = {
+  'infrastructure-error': ['timeout', 'runner-failure', 'interrupted', 'unknown-runner-state',
+    'contradictory-runner-state', 'invalid-resolution-evidence', 'registry-or-network'],
+  'install-error': ['ambiguous-npm-error', 'other-npm-error'],
+};
+
+// Review recorded observations, never treat an unavailable registry as evidence of drift.
+export function reviewReleaseReport(report) {
+  if (report?.reportVersion !== 1 || report.kind !== 'published-package-resolution')
+    throw new Error('Unsupported release report');
+  const rows = getReleaseCases({schemaVersion: 1, cases: report.rows});
+  const counts = {matched: 0, improved: 0, regressed: 0, inconclusive: 0};
+  const reasons = Object.fromEntries(Object.values(failureKinds).flat().map(kind => [kind, 0]));
+  for (const row of rows) {
+    const {observed, expected, failureKind, matchesExpectation} = row;
+    if (matchesExpectation !== (observed === expected)) throw new Error('Inconsistent release report verdict');
+    if (observed === 'resolves' || observed === 'ERESOLVE') {
+      if (failureKind !== (observed === 'resolves' ? null : 'dependency-conflict'))
+        throw new Error('Inconsistent release report classification');
+      if (matchesExpectation) counts.matched++;
+      else if (observed === 'resolves') counts.improved++;
+      else counts.regressed++;
+    } else {
+      if (typeof observed !== 'string' || !Object.hasOwn(failureKinds, observed) ||
+          !failureKinds[observed].includes(failureKind))
+        throw new Error('Unknown release report classification');
+      counts.inconclusive++;
+      reasons[failureKind]++;
+    }
+  }
+  const ok = counts.matched === rows.length;
+  if (report.ok !== ok) throw new Error('Inconsistent overall release report verdict');
+  return {reportVersion: 1, kind: 'published-package-resolution-review', caseCount: rows.length,
+    ...counts, inconclusiveReasons: reasons, ok};
+}
+
+function readReport(path) {
+  const check = stat => {
+    if (!stat.isFile() || stat.size < 1 || stat.size > MAX_BYTES)
+      throw new Error('Release report must be a regular file of 1 byte to 8 MiB');
+  };
+  let bytes;
+  try {
+    check(statSync(path));
+    const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      check(fstatSync(fd));
+      const buffer = Buffer.alloc(MAX_BYTES + 1);
+      let total = 0;
+      while (total < buffer.length) {
+        const n = readSync(fd, buffer, total, buffer.length - total, null);
+        if (n === 0) break;
+        total += n;
+      }
+      if (total < 1 || total > MAX_BYTES) throw new Error('Invalid release report size');
+      bytes = buffer.subarray(0, total);
+    } finally { closeSync(fd); }
+  } catch { throw new Error('Cannot read bounded release report; path omitted'); }
+  try {
+    const contents = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+    const report = JSON.parse(contents);
+    assertUniqueJsonMembers(contents, 'Release report');
+    return report;
+  } catch { throw new Error('Invalid release report JSON evidence; contents omitted'); }
+}
+
+function main(args) {
+  if ((args.length !== 2 && args.length !== 3) || args[0] !== '--input' ||
+      !args[1] || args[1].startsWith('--') || (args.length === 3 && args[2] !== '--strict'))
+    throw new Error('Usage: node src/release-review.mjs --input FILE [--strict]');
+  const result = reviewReleaseReport(readReport(args[1]));
+  console.log(JSON.stringify(result, null, 2));
+  if (args[2] === '--strict' && !result.ok) process.exitCode = 1;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { main(process.argv.slice(2)); }
+  catch (error) {
+    console.error('a2ui release review: ' + error.message);
+    process.exitCode = 2;
+  }
+}
