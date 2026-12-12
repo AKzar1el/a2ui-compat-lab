@@ -83,3 +83,55 @@ test('a persistent disagreement that reverses direction is not stable', () => {
   assert.deepEqual(result.python.towardReference, ['flip']);
   assert.deepEqual(result.webCore.awayFromReference, ['flip']);
 });
+
+test('parity migration gate allows version-only changes and resolved disagreements', () => {
+  const before = report([row('resolved', true, false), row('persistent', true, false),
+    row('control', true, true)]);
+  const after = report([row('resolved', true, true), row('persistent', true, false),
+    row('control', true, true)], {webCoreVersion: '0.16.0', baselineMatches: false});
+  const result = compareParityReports(before, after, {migrationGate: true});
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.migrationGate, {ok: true, blockers: []});
+  assert.equal(result.baselineVerdictChanged, true);
+  assert.equal(Object.hasOwn(compareParityReports(before, after), 'migrationGate'), false);
+  assert.deepEqual(compareParityReports(before, {...before, pythonCoreVersion: '0.6.0'},
+    {migrationGate: true}).migrationGate, {ok: true, blockers: []});
+});
+
+test('parity migration gate blocks jointly wrong agreement and new or reversed disagreements', () => {
+  const before = report([row('joint', true, true), row('new', true, true), row('flip', true, false)]);
+  const after = report([row('joint', false, false), row('new', true, false), row('flip', false, true)],
+    {pythonCoreVersion: '0.6.0', webCoreVersion: '0.16.0'});
+  const result = compareParityReports(before, after, {migrationGate: true});
+  assert.deepEqual(result.crossSdk.stableAgreement, ['joint']);
+  assert.deepEqual(result.migrationGate, {ok: false, blockers: [
+    {reason: 'new-cross-sdk-disagreements', count: 1},
+    {reason: 'cross-sdk-direction-changed', count: 1},
+    {reason: 'python-away-from-reference', count: 2},
+    {reason: 'web-core-away-from-reference', count: 2},
+  ]});
+});
+
+test('parity migration gate blocks missing comparable evidence and reference changes', () => {
+  const before = report([row('definition', true, true), row('reference', true, true), row('removed', true, true)]);
+  const after = report([row('definition', true, true, true, 'b'.repeat(64)),
+    row('reference', true, true, false), row('added', true, true)],
+  {referenceImplementation: 'Different reference'});
+  const result = compareParityReports(before, after, {migrationGate: true});
+  assert.equal(result.comparableFixtures, 0);
+  assert.deepEqual(result.migrationGate, {ok: false, blockers: [
+    {reason: 'fixture-set-changed', count: 2},
+    {reason: 'reference-implementation-changed', count: 1},
+    {reason: 'decision-evidence-needs-review', count: 2},
+  ]});
+  const sameLabel = report([row('definition', true, false), row('reference', true, true), row('removed', true, true)]);
+  assert.deepEqual(compareParityReports(before, sameLabel, {migrationGate: true}).migrationGate,
+    {ok: false, blockers: [{reason: 'decision-evidence-needs-review', count: 1}]});
+});
+
+test('parity migration gate requires a matched starting baseline even when observations are unchanged', () => {
+  const before = report([row('control', true, true)], {baselineMatches: false});
+  const result = compareParityReports(before, before, {migrationGate: true});
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.migrationGate, {ok: false, blockers: [{reason: 'before-baseline-mismatch', count: 1}]});
+});

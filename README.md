@@ -205,6 +205,32 @@ invalid input or output errors exit 2. A strict match is not a guarantee of
 baseline correctness or SDK compatibility. This comparison never executes
 either SDK or updates the inputs, baselines, or dependencies.
 
+**Opt-in cross-SDK migration gate.** When comparing a matched starting baseline
+with an intentional upgrade, use:
+
+```bash
+node src/cli.mjs compare-parity --before out/python-before.json --after out/python-after.json --migration-gate --json --out out/parity-gate.json
+```
+
+This gate accepts version-only changes, persistent disagreements and resolved
+disagreements when the evidence is comparable and neither SDK moves away from
+the reference. It blocks an unmatched starting baseline, changed fixture sets,
+changed reference implementation, any confounded fixture or decision evidence,
+new or reversed cross-SDK disagreements, and any movement away from the
+reference by either SDK. Even agreement between two SDKs newly making the same
+wrong decision is blocked. The candidate's `baselineMatches` verdict remains
+visible but is not itself a blocker: a resolved expected disagreement can
+change that verdict before a separately reviewed baseline update.
+
+The additive `migrationGate: {ok, blockers}` verdict uses fixed reason codes
+and counts. Exit 0 means the advisory gate passed, exit 1 means blocked, and
+exit 2 means invalid evidence, options or output. The original exact
+comparison `ok` remains unchanged; do not combine this option with
+`--strict`. Markdown and JUnit formats remain specific to the scan
+comparison. Human output is aggregate only; inspect JSON privately before
+sharing. This is recorded evidence review, not a signed attestation, dependency
+audit, renderer check or SDK release approval.
+
 Network-dependent published-release matrix (do not run on every commit or wake):
 
 ```bash

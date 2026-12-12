@@ -32,7 +32,7 @@ function validate(report, side) {
 }
 
 /** Compare archived Python parity artifacts without re-running either SDK. */
-export function compareParityReports(before, after) {
+export function compareParityReports(before, after, {migrationGate = false} = {}) {
   const oldRows = validate(before, 'Before'), newRows = validate(after, 'After');
   const pythonVersionChanged = before.pythonCoreVersion !== after.pythonCoreVersion;
   const webCoreVersionChanged = before.webCoreVersion !== after.webCoreVersion;
@@ -76,8 +76,23 @@ export function compareParityReports(before, after) {
     !crossSdk.directionChanged.length &&
     !python.towardReference.length && !python.awayFromReference.length &&
     !webCore.towardReference.length && !webCore.awayFromReference.length;
+  const blockers = [];
+  if (migrationGate) {
+    // Candidate baseline drift can describe a resolved expected disagreement.
+    // Require a matched starting baseline, comparable evidence and no regression.
+    const add = (reason, count) => { if (count) blockers.push({reason, count}); };
+    add('before-baseline-mismatch', Number(!before.baselineMatches));
+    add('fixture-set-changed', addedFixtures.length + removedFixtures.length);
+    add('reference-implementation-changed', Number(referenceImplementationChanged));
+    add('decision-evidence-needs-review', needsEvidenceReview.length);
+    add('new-cross-sdk-disagreements', crossSdk.newlyObserved.length);
+    add('cross-sdk-direction-changed', crossSdk.directionChanged.length);
+    add('python-away-from-reference', python.awayFromReference.length);
+    add('web-core-away-from-reference', webCore.awayFromReference.length);
+  }
   return {reportVersion: 1, kind: 'python-parity-comparison', before: provenance(before),
     after: provenance(after), commonFixtures, comparableFixtures: commonFixtures - needsEvidenceReview.length,
     pythonVersionChanged, webCoreVersionChanged, referenceImplementationChanged, baselineVerdictChanged,
-    addedFixtures, removedFixtures, crossSdk, python, webCore, needsEvidenceReview, ok};
+    addedFixtures, removedFixtures, crossSdk, python, webCore, needsEvidenceReview,
+    ...(migrationGate ? {migrationGate: {ok: blockers.length === 0, blockers}} : {}), ok};
 }
