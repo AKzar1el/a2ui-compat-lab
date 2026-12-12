@@ -1,0 +1,85 @@
+{
+  "reportVersion": 1,
+  "kind": "published-package-resolution",
+  "rows": [
+    {
+      "id": "demo-matching",
+      "packages": {
+        "@a2ui/react": "90.0.0",
+        "@a2ui/web_core": "90.0.0",
+        "react": "19.2.0",
+        "react-dom": "19.2.0"
+      },
+      "expected": "resolves",
+      "observed": "resolves",
+      "matchesExpectation": true,
+      "exitCode": 0,
+      "signal": null,
+      "errorCode": null,
+      "npmErrorCode": null,
+      "failureKind": null,
+      "nextAction": null,
+      "diagnostic": []
+    },
+    {
+      "id": "demo-expected-conflict",
+      "packages": {
+        "@a2ui/react": "91.0.0",
+        "@a2ui/web_core": "91.0.0",
+        "react": "19.2.0",
+        "react-dom": "19.2.0"
+      },
+      "expected": "ERESOLVE",
+      "observed": "ERESOLVE",
+      "matchesExpectation": true,
+      "exitCode": 1,
+      "signal": null,
+      "errorCode": null,
+      "npmErrorCode": "ERESOLVE",
+      "failureKind": "dependency-conflict",
+      "nextAction": "demo-private-action",
+      "diagnostic": [
+        "demo-private-diagnostic"
+      ]
+    },
+    {
+      "id": "demo-regression",
+      "packages": {
+        "@a2ui/react": "92.0.0",
+        "@a2ui/web_core": "92.0.0",
+        "react": "19.2.0",
+        "react-dom": "19.2.0"
+      },
+      "expected": "resolves",
+      "observed": "resolves",
+      "matchesExpectation": true,
+      "exitCode": 0,
+      "signal": null,
+      "errorCode": null,
+      "npmErrorCode": null,
+      "failureKind": null,
+      "nextAction": null,
+      "diagnostic": []
+    },
+    {
+      "id": "demo-network",
+      "packages": {
+        "@a2ui/react": "93.0.0",
+        "@a2ui/web_core": "93.0.0",
+        "react": "19.2.0",
+        "react-dom": "19.2.0"
+      },
+      "expected": "resolves",
+      "observed": "resolves",
+      "matchesExpectation": true,
+      "exitCode": 0,
+      "signal": null,
+      "errorCode": null,
+      "npmErrorCode": null,
+      "failureKind": null,
+      "nextAction": null,
+      "diagnostic": []
+    }
+  ],
+  "ok": true
+}
