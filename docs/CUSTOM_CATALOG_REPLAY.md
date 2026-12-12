@@ -222,3 +222,23 @@ No report or capture is written by the command. Keep captures local,
 review structural metadata before sharing, and do not load executable
 catalog definitions from a capture. This is headless evidence, not
 browser or arbitrary third-party renderer compatibility.
+
+### Readable migration review
+
+For a human-readable report instead of JSON, add `--markdown`:
+
+```sh
+node examples/custom-catalog-migration/demo.mjs --markdown
+node examples/custom-catalog-migration/demo.mjs --capture PRIVATE.jsonl --markdown
+node examples/custom-catalog-migration/demo.mjs --simulate-missing-registration --markdown
+```
+
+The review shows both lanes' processed/applied/rejected frame counts, action
+counts, recovery status, first changed zero-based frame and changed-step
+categories. It distinguishes equal rejections and unsafe recovery from a
+clean match and suggests where to investigate the original local capture.
+Exit codes are unchanged (0 clean, 1 non-clean, 2 invalid/error); JSON remains
+the default. Only reduced report fields are rendered, never raw capture
+identifiers, values, SDK messages or paths. No file is written; review the
+structural metadata before sharing or redirecting stdout. This is still a
+headless comparison of trusted catalogs on one installed SDK.
