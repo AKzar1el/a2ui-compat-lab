@@ -162,6 +162,27 @@ export function testConsumerCiStarter() {
     assert.equal(result.observedFailuresAbsent, true);
     assert.match(markdown, /MATCH/);
     assert.match(junit, /<testsuite .*failures="0"/);
+    // Compare the same public lifecycle as a saved, explicitly accepted v0.9.1
+    // WebSocket server-frame capture. Status frames are not A2UI events.
+    const websocket = resolve(repo, 'examples/consumer-ci/websocket-v091.jsonl');
+    const wsChecks = ['--require-no-observed-failures', '--compare-rendered-text', '--strict'];
+    const deniedVersion = runGeometry(['--before-input-format', 'websocket-frames',
+      ...wsChecks], websocket, before);
+    assert.equal(deniedVersion.error, undefined);
+    assert.equal(deniedVersion.status, 2, 'v0.9.1 must require explicit opt-in');
+    assert.equal(deniedVersion.stdout, '');
+    const wsRun = runGeometry(['--after-input-format', 'websocket-frames',
+      '--after-accept-v091', ...wsChecks], before, websocket);
+    assert.equal(wsRun.error, undefined);
+    assert.equal(wsRun.status, 0, 'Equivalent normalized server frames must match');
+    const wsReport = JSON.parse(wsRun.stdout);
+    assert.equal(wsReport.protocol, 'v0.9');
+    assert.equal(wsReport.beforeEvents, 5);
+    assert.equal(wsReport.afterEvents, 5);
+    assert.equal(wsReport.observedFailuresAbsent, true);
+    assert.equal(wsReport.renderedTextParity, 'match');
+    assert.doesNotMatch(wsRun.stdout + deniedVersion.stderr,
+      /websocket-v091\.jsonl|"Hello"|"First"|__private|[a-f0-9]{64}/);
     for (const text of [JSON.stringify(drift), textJUnit, combinedJson,
       combinedMarkdown, combinedJUnit, json, markdown, junit]) {
       assert.doesNotMatch(text, /Changed for Chromium demo|"Hello"|"First"/);

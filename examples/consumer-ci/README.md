@@ -167,6 +167,35 @@ to CSS pixels at a fixed Chromium viewport; the same pass also samples real
 keyboard Tab reachability without activating Buttons. This is **not** screenshot
 or cross-browser pixel parity, and its measurement overhead is unbenchmarked.
 
+### Compare saved WebSocket server frames
+
+A capture saved by a WebSocket producer may wrap each A2UI message in a
+server frame rather than bare JSONL. The public synthetic
+[`websocket-v091.jsonl`](websocket-v091.jsonl) fixture wraps the same five
+lifecycle events as the existing v0.9 fixture and includes two status frames.
+Compare the two without a separate conversion step:
+
+```sh
+node src/browser-capture-error-boundary-compare.mjs \
+  --before-capture fixtures/lifecycle-v09.jsonl \
+  --after-capture examples/consumer-ci/websocket-v091.jsonl \
+  --after-input-format websocket-frames --after-accept-v091 \
+  --require-no-observed-failures --compare-rendered-text --strict
+```
+
+Expected exit **0**, five A2UI events on each side, no observed failures and
+`renderedTextParity: "match"`. Set `--before-input-format websocket-frames`
+when the baseline is also a server-frame capture. Version acceptance is
+independent for each side (`--before-accept-v091` / `--after-accept-v091`),
+including bare JSONL; without the appropriate opt-in a v0.9.1 capture is
+rejected with exit **2**, not a renderer regression. The existing pinned
+v0.9 renderer normalizes explicitly accepted v0.9.1 messages, and the report
+continues to identify its actual v0.9 lane. This is not a native v0.9.1 SDK
+or WebSocket transport test. Status frames do not count as A2UI events;
+bidirectional action transcripts and arbitrary frame formats are unsupported
+in first-error mode. The optional consumer SDK/protocol declaration gate is
+unchanged. No network connection or application backend is opened.
+
 All public demonstration scenarios run in the existing `react-browser` CI job using the published
 renderer, not a mocked DOM or unverified example command.
 

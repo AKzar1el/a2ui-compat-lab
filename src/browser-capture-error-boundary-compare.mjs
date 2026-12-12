@@ -7,7 +7,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {compareBrowserCaptureSummaries} from './browser-capture-summary-compare.mjs';
 import {evaluateConsumer, readManifest, readLockfile} from './consumer-version-preflight.mjs';
 
-const USAGE = 'Usage: node src/browser-capture-error-boundary-compare.mjs --before-capture PRIVATE-OLD.jsonl --after-capture PRIVATE-NEW.jsonl [--strict] [--before-input-format jsonl|copilotkit-operations] [--after-input-format jsonl|copilotkit-operations] [--compat-copilotkit-basic-catalog] [--require-no-observed-failures] [--compare-rendered-text] [--compare-button-geometry] [--compare-button-focus] [--format json|markdown|junit] [--out NEW-REPORT | --report-dir NEW-DIRECTORY] [--consumer-manifest APP/package.json --consumer-protocol v0.9 [--consumer-lockfile APP/package-lock.json [--consumer-workspace packages/app]]]';
+const USAGE = 'Usage: node src/browser-capture-error-boundary-compare.mjs --before-capture PRIVATE-OLD.jsonl --after-capture PRIVATE-NEW.jsonl [--strict] [--before-input-format jsonl|copilotkit-operations|websocket-frames] [--after-input-format jsonl|copilotkit-operations|websocket-frames] [--before-accept-v091] [--after-accept-v091] [--compat-copilotkit-basic-catalog] [--require-no-observed-failures] [--compare-rendered-text] [--compare-button-geometry] [--compare-button-focus] [--format json|markdown|junit] [--out NEW-REPORT | --report-dir NEW-DIRECTORY] [--consumer-manifest APP/package.json --consumer-protocol v0.9 [--consumer-lockfile APP/package-lock.json [--consumer-workspace packages/app]]]';
 const RENDERER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'renderer-react');
 const RENDERER_SCRIPT = resolve(RENDERER_DIR, 'scripts/browser-capture-replay.mjs');
 const RENDERER = '@a2ui/react@0.14.0 + @a2ui/web_core@0.14.0';
@@ -33,11 +33,13 @@ export function parseErrorBoundaryOptions(argv) {
       args.compareButtonFocus = true;
     else if (arg === '--compat-copilotkit-basic-catalog' && !args.compatCopilotkitBasicCatalog)
       args.compatCopilotkitBasicCatalog = true;
+    else if (['--before-accept-v091', '--after-accept-v091'].includes(arg) &&
+      !Object.hasOwn(args, arg.slice(2))) args[arg.slice(2)] = true;
     else if (arg === '--format' && !Object.hasOwn(args, 'format') &&
       ['json', 'markdown', 'junit'].includes(argv[i + 1])) args.format = argv[++i];
     else if (['--before-input-format', '--after-input-format'].includes(arg) &&
       !Object.hasOwn(args, arg.slice(2)) &&
-      ['jsonl', 'copilotkit-operations'].includes(argv[i + 1]))
+      ['jsonl', 'copilotkit-operations', 'websocket-frames'].includes(argv[i + 1]))
       args[arg.slice(2)] = argv[++i];
     else if (arg === '--consumer-workspace' && !Object.hasOwn(args, 'consumer-workspace') &&
       argv[i + 1] && !argv[i + 1].startsWith('--')) args['consumer-workspace'] = argv[++i];
@@ -54,6 +56,10 @@ export function parseErrorBoundaryOptions(argv) {
       ((args.compareRenderedText || args.compareButtonGeometry || args.compareButtonFocus) && !args.requireNoObservedFailures) ||
       (args.compatCopilotkitBasicCatalog && !['before-input-format', 'after-input-format']
         .some(key => args[key] === 'copilotkit-operations'))) throw invalid();
+  for (const side of ['before', 'after']) {
+    if (args[side + '-accept-v091'] && args[side + '-input-format'] === 'copilotkit-operations')
+      throw invalid();
+  }
   const hasConsumerOptions = ['consumer-manifest', 'consumer-protocol', 'consumer-lockfile', 'consumer-workspace']
     .some(key => Object.hasOwn(args, key));
   if (hasConsumerOptions && (!args['consumer-manifest'] || !args['consumer-protocol']))
@@ -111,11 +117,12 @@ function parseObservedBoundary(report, exitStatus, textDigestEnabled = false,
 }
 
 function runDiagnostic(capturePath, inputFormat = 'jsonl', textDigestKey = null,
-  geometryDigestKey = null, focusDigestKey = null, compatBasicCatalog = false) {
+  geometryDigestKey = null, focusDigestKey = null, compatBasicCatalog = false, acceptV091 = false) {
   let child;
   try {
     child = spawnSync(process.execPath,
       [RENDERER_SCRIPT, '--input', capturePath, '--input-format', inputFormat, '--report-first-error',
+        ...(acceptV091 ? ['--accept-v091'] : []),
         ...(compatBasicCatalog && inputFormat === 'copilotkit-operations' ?
           ['--compat-copilotkit-basic-catalog'] : []),
         ...(textDigestKey ? ['--internal-rendered-text-digest'] : []),
@@ -369,9 +376,9 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       const geometryKey = args.compareButtonGeometry ? randomBytes(32).toString('hex') : null;
       const focusKey = args.compareButtonFocus ? randomBytes(32).toString('hex') : null;
       const before = runDiagnostic(args['before-capture'], args['before-input-format'] ?? 'jsonl',
-        textKey, geometryKey, focusKey, args.compatCopilotkitBasicCatalog);
+        textKey, geometryKey, focusKey, args.compatCopilotkitBasicCatalog, args['before-accept-v091']);
       const after = runDiagnostic(args['after-capture'], args['after-input-format'] ?? 'jsonl',
-        textKey, geometryKey, focusKey, args.compatCopilotkitBasicCatalog);
+        textKey, geometryKey, focusKey, args.compatCopilotkitBasicCatalog, args['after-accept-v091']);
       const result = compareErrorBoundaries(before, after,
         {requireNoObservedFailures: args.requireNoObservedFailures,
           compareRenderedText: args.compareRenderedText,
