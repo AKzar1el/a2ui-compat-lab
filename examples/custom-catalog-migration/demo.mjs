@@ -1,3 +1,4 @@
+import {constants, openSync, fstatSync, readSync, closeSync, statSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Catalog} from '@a2ui/web_core/v0_9';
@@ -28,17 +29,59 @@ function captureBytes() {
   return Buffer.from(messages.map(message => JSON.stringify(message)).join('\n') + '\n');
 }
 
+const MAX_CAPTURE_BYTES = 512 * 1024;
+const USAGE = 'Usage: node examples/custom-catalog-migration/demo.mjs [--capture FILE] [--simulate-missing-registration]';
+
+function parseArgs(args) {
+  let capture, simulate = false;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--simulate-missing-registration' && !simulate) {
+      simulate = true;
+    } else if (args[i] === '--capture' && capture === undefined &&
+        args[i + 1] && !args[i + 1].startsWith('--')) {
+      capture = args[++i];
+    } else {
+      return null;
+    }
+  }
+  return {capture, simulate};
+}
+
+function readCapture(path) {
+  // Avoid opening non-files, and bound the read even if the file grows.
+  if (!statSync(path).isFile()) throw new Error('Not a regular capture');
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.size < 1 || info.size > MAX_CAPTURE_BYTES)
+      throw new Error('Invalid capture size');
+    const buffer = Buffer.alloc(MAX_CAPTURE_BYTES + 1);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const bytes = readSync(fd, buffer, offset, buffer.length - offset, null);
+      if (bytes === 0) break;
+      offset += bytes;
+    }
+    if (offset < 1 || offset > MAX_CAPTURE_BYTES) throw new Error('Invalid capture size');
+    return buffer.subarray(0, offset);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function runDemo(args, {
   write = line => console.log(line),
   writeError = line => console.error(line),
 } = {}) {
-  const simulate = args.length === 1 && args[0] === '--simulate-missing-registration';
-  if (args.length && !simulate) {
-    writeError('Usage: node examples/custom-catalog-migration/demo.mjs [--simulate-missing-registration]');
+  const options = parseArgs(args);
+  if (!options) {
+    writeError(USAGE);
     return 2;
   }
   try {
-    const review = compareTrustedCatalogCapture(captureBytes(), {
+    const {capture, simulate} = options;
+    const raw = capture === undefined ? captureBytes() : readCapture(capture);
+    const review = compareTrustedCatalogCapture(raw, {
       beforeCatalogs: [makeCatalog(catalogId)],
       // A replacement registration ID no longer satisfies the saved capture.
       afterCatalogs: [makeCatalog(simulate ? catalogId + '/replacement' : catalogId)],

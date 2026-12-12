@@ -193,3 +193,32 @@ and saved JSONL bytes. The JSON is privacy-reduced structural evidence,
 not a schema validator, component-rendering test or cross-SDK compatibility
 certificate. Keep private captures local and review report metadata before
 sharing.
+
+### Review a saved local capture with the example
+
+The example also accepts an explicit local JSONL file:
+
+```sh
+node examples/custom-catalog-migration/demo.mjs --capture PRIVATE.jsonl
+node examples/custom-catalog-migration/demo.mjs --capture PRIVATE.jsonl --simulate-missing-registration
+```
+
+For your real application, copy/adapt the example's **trusted** catalog
+factory and before/candidate registrations in source code first. The
+bundled example recognizes its fixed synthetic catalog and the basic
+catalog only; it does not automatically discover or import your app's
+catalog. A capture referencing an unregistered catalog cannot establish
+a clean migration. The optional simulation changes the example's
+candidate registration, not the capture bytes.
+
+The same 512 KiB, 1-200 newline-terminated v0.9 frame limits apply.
+The command reads a regular file with a bounded read, verifies the same
+saved bytes in both independent lanes and across chunk boundaries, and
+prints only the existing reduced comparison JSON. Exit 0 requires a
+clean observed match; exit 1 covers drift, rejections or unsafe recovery;
+exit 2 covers invalid arguments, unreadable/oversized or invalid input,
+or replay errors. Input paths and contents are omitted from diagnostics.
+No report or capture is written by the command. Keep captures local,
+review structural metadata before sharing, and do not load executable
+catalog definitions from a capture. This is headless evidence, not
+browser or arbitrary third-party renderer compatibility.

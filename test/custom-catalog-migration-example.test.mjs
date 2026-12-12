@@ -1,5 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtempSync, writeFileSync, unlinkSync, rmdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {runDemo} from '../examples/custom-catalog-migration/demo.mjs';
 
 function invoke(args) {
@@ -47,5 +50,70 @@ test('consumer demo rejects unsupported arguments without publishing a report', 
     assert.equal(report, null);
     assert.match(errors[0], /^Usage:/);
     assert.doesNotMatch(errors[0], /unknown|extra/);
+  }
+});
+
+function captureDirectory(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-catalog-demo-'));
+  const files = [];
+  t.after(() => {
+    for (const file of files) unlinkSync(file);
+    rmdirSync(dir);
+  });
+  return {dir, create(name, bytes) {
+    const file = join(dir, name);
+    writeFileSync(file, bytes, {flag: 'wx'});
+    files.push(file);
+    return file;
+  }};
+}
+
+test('consumer demo accepts saved JSONL with the explicitly registered catalog', t => {
+  const {create} = captureDirectory(t);
+  const surfaceId = 'example-private-surface';
+  const file = create('private-capture.jsonl', [
+    {version:'v0.9', createSurface:{surfaceId, catalogId:'https://example.invalid/a2ui/migration-demo/v0_9'}},
+    {version:'v0.9', updateDataModel:{surfaceId, path:'/', value:{label:'example-private-value'}}},
+    {version:'v0.9', updateComponents:{surfaceId, components:[
+      {id:'root', component:'ExampleText', text:{path:'/label'}},
+    ]}},
+    {version:'v0.9', createSurface:{surfaceId:'basic-control', catalogId:'__BASIC_CATALOG__'}},
+  ].map(message => JSON.stringify(message)).join('\n') + '\n');
+  for (const simulate of [false, true]) {
+    const args = simulate ? ['--simulate-missing-registration'] : [];
+    const saved = invoke(['--capture', file, ...args]);
+    assert.deepEqual(saved, invoke(args));
+    assert.equal(saved.code, simulate ? 1 : 0);
+    assert.doesNotMatch(saved.output[0], /private-capture|example-private-|ExampleText|example\.invalid/);
+    if (simulate) {
+      assert.equal(saved.report.introducedRejections, 3);
+      assert.equal(saved.report.after.appliedCount, 1);
+    }
+  }
+  assert.deepEqual(invoke(['--simulate-missing-registration', '--capture', file]),
+    invoke(['--capture', file, '--simulate-missing-registration']));
+});
+
+test('saved capture errors are bounded and redacted without a report', t => {
+  const {dir, create} = captureDirectory(t);
+  const files = [dir, join(dir, 'missing-private.jsonl'),
+    create('empty-private.jsonl', ''),
+    create('large-private.jsonl', Buffer.alloc(512 * 1024 + 1, 10)),
+    create('malformed-private.jsonl', '{"private-value":true}\n'),
+    create('unterminated-private.jsonl', '{"private-value":true}')];
+  for (const file of files) {
+    const result = invoke(['--capture', file]);
+    assert.equal(result.code, 2);
+    assert.deepEqual(result.output, []);
+    assert.deepEqual(result.errors, ['Custom catalog migration demo failed.']);
+  }
+  for (const args of [['--capture'], ['--capture', '--simulate-missing-registration'],
+    ['--capture', files[1], '--capture', files[1]],
+    ['--simulate-missing-registration', '--simulate-missing-registration']]) {
+    const result = invoke(args);
+    assert.equal(result.code, 2);
+    assert.deepEqual(result.output, []);
+    assert.match(result.errors[0], /^Usage:/);
+    assert.doesNotMatch(result.errors[0], /missing-private/);
   }
 });
