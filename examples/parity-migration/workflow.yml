@@ -1,0 +1,50 @@
+# Copy to YOUR repository's .github/workflows/a2ui-parity-migration.yml.
+# This is not an enabled Lab workflow. Supply reports from trusted environments.
+name: A2UI cross-SDK parity migration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout verified compatibility lab
+        uses: actions/checkout@v4
+        with:
+          repository: AKzar1el/a2ui-compat-lab
+          ref: fca885a87f6c2f759dc9137417c2882c414e9d29
+          path: a2ui-lab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check saved cross-SDK parity migration
+        id: migration
+        shell: bash
+        env:
+          # Replace with paths from your trusted report-generation step.
+          BEFORE_PARITY: ci/a2ui-parity-before.json
+          AFTER_PARITY: ci/a2ui-parity-after.json
+        run: |
+          set -euo pipefail
+          report_dir="$(mktemp -d "$RUNNER_TEMP/a2ui-parity-migration.XXXXXX")"
+          report="$report_dir/parity-gate.xml"
+          printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          node a2ui-lab/src/cli.mjs compare-parity \
+            --before "$BEFORE_PARITY" --after "$AFTER_PARITY" \
+            --migration-gate --junit --out "$report"
+      # Aggregate metadata may still be sensitive; explicitly opt in.
+      - name: Upload reviewed parity migration metadata
+        if: ${{ always() && vars.A2UI_SHARE_PARITY_MIGRATION_METADATA == 'true' && steps.migration.outputs.report != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2ui-parity-migration
+          path: ${{ steps.migration.outputs.report }}
+          if-no-files-found: ignore
+          retention-days: 1
