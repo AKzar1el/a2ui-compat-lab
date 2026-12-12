@@ -43,7 +43,10 @@ test('compare-parity CLI reports exact byte digests, drift and safe output', t =
   assert.equal(run('--before', before, '--after', before, '--strict').status, 0);
   assert.equal(run(...flags, '--out', before).status, 2);
   assert.deepEqual(JSON.parse(readFileSync(before, 'utf8')), report(false));
-  assert.equal(run(...flags, '--migration-gate').status, 2);
+  assert.equal(run(...flags, '--migration-gate').status, 0);
+  assert.equal(run(...flags, '--migration-gate', '--strict').status, 2);
+  assert.equal(run(...flags, '--migration-gate', '--markdown').status, 2);
+  assert.equal(run(...flags, '--migration-gate', '--junit').status, 2);
 });
 
 test('compare-parity rejects invalid byte evidence without publishing output', t => {
@@ -56,4 +59,31 @@ test('compare-parity rejects invalid byte evidence without publishing output', t
   assert.equal(result.status, 2);
   assert.equal(existsSync(out), false);
   assert.ok(!result.stderr.includes(after) && !result.stderr.includes(id));
+});
+
+test('compare-parity migration gate blocks new divergence with private aggregate diagnostics', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-parity-gate-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const before = join(dir, 'before.json'), after = join(dir, 'after.json'), out = join(dir, 'gate.json');
+  writeFileSync(before, JSON.stringify(report(true)));
+  writeFileSync(after, JSON.stringify(report(false, '0.16.0')));
+  const flags = ['--before', before, '--after', after, '--migration-gate'];
+  const human = run(...flags);
+  assert.equal(human.status, 1, human.stderr);
+  assert.match(human.stdout, /Migration gate: BLOCKED/);
+  assert.match(human.stdout, /new-cross-sdk-disagreements: 1/);
+  assert.ok(!human.stdout.includes(id) && !human.stdout.includes(digest) && !human.stdout.includes(dir));
+  const result = run(...flags, '--json', '--out', out);
+  assert.equal(result.status, 1, result.stderr);
+  const review = JSON.parse(result.stdout);
+  assert.deepEqual(readFileSync(out, 'utf8') && JSON.parse(readFileSync(out, 'utf8')), review);
+  assert.deepEqual(review.migrationGate, {ok: false, blockers: [
+    {reason: 'new-cross-sdk-disagreements', count: 1},
+    {reason: 'web-core-away-from-reference', count: 1},
+  ]});
+  assert.equal(run(...flags, '--out', out).status, 2);
+  const invalidOut = join(dir, 'invalid.json');
+  writeFileSync(after, JSON.stringify(report(false)).replace('"reportVersion":1', '"reportVersion":1,"reportVersion":1'));
+  assert.equal(run(...flags, '--out', invalidOut).status, 2);
+  assert.equal(existsSync(invalidOut), false);
 });

@@ -12,7 +12,7 @@ function usage() {
   console.log('  node src/cli.mjs scan [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs releases [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict | --migration-gate] [--json | --markdown | --junit] [--out FILE]');
-  console.log('  node src/cli.mjs compare-parity --before FILE --after FILE [--strict] [--json] [--out FILE]');
+  console.log('  node src/cli.mjs compare-parity --before FILE --after FILE [--strict | --migration-gate] [--json] [--out FILE]');
   console.log('  node src/cli.mjs doctor [--strict] [--json] [--out FILE]  (offline install check)');
   console.log('  node src/cli.mjs --version');
   console.log('  npm test  (offline, deterministic regression tests)');
@@ -186,8 +186,8 @@ function formatMigrationJunit(report) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.migrationGate && (args.verb !== 'compare' || args.strict))
-    throw new Error('--migration-gate is compare-only and cannot be combined with --strict');
+  if (args.migrationGate && (!['compare', 'compare-parity'].includes(args.verb) || args.strict))
+    throw new Error('--migration-gate requires compare or compare-parity and cannot be combined with --strict');
   if (args.markdown && (args.verb !== 'compare' || args.json))
     throw new Error('--markdown is compare-only and cannot be combined with --json');
   if (args.junit && (args.verb !== 'compare' || !args.migrationGate || args.json || args.markdown))
@@ -225,7 +225,7 @@ async function main() {
     const before = readComparisonReport(args.before);
     const after = readComparisonReport(args.after);
     report = {
-      ...compareParityReports(before.report, after.report),
+      ...compareParityReports(before.report, after.report, {migrationGate: args.migrationGate}),
       beforeParitySha256: before.sha256,
       afterParitySha256: after.sha256,
     };
@@ -309,6 +309,12 @@ async function main() {
     console.log('  recorded label changes: Python=' + report.pythonVersionChanged +
       ', web_core=' + report.webCoreVersionChanged + ', reference=' + report.referenceImplementationChanged +
       '; baseline verdict changed=' + report.baselineVerdictChanged);
+    if (report.migrationGate) {
+      console.log('  Migration gate: ' + (report.migrationGate.ok ? 'PASS' : 'BLOCKED'));
+      for (const {reason, count} of report.migrationGate.blockers)
+        console.log('    ' + reason + ': ' + count);
+      console.log('  Archived parity evidence only; not upgrade approval.');
+    }
     if (!ok) console.error('Review observed drift; neither report nor pinned baselines were modified');
   } else if (args.verb === 'releases') {
     for (const row of report.rows) {
