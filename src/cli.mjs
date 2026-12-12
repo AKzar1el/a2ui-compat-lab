@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {dirname, resolve} from 'node:path';
 import {inspectInstallation} from './doctor.mjs';
 import {compareScans} from './compare.mjs';
+import {compareParityReports} from './parity-compare.mjs';
 import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
 
 function usage() {
@@ -11,6 +12,7 @@ function usage() {
   console.log('  node src/cli.mjs scan [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs releases [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs compare --before FILE --after FILE [--strict | --migration-gate] [--json | --markdown | --junit] [--out FILE]');
+  console.log('  node src/cli.mjs compare-parity --before FILE --after FILE [--strict] [--json] [--out FILE]');
   console.log('  node src/cli.mjs doctor [--strict] [--json] [--out FILE]  (offline install check)');
   console.log('  node src/cli.mjs --version');
   console.log('  npm test  (offline, deterministic regression tests)');
@@ -197,9 +199,10 @@ async function main() {
     console.log(inspectInstallation().tool.version);
     return;
   }
-  if (!['scan', 'releases', 'compare', 'doctor'].includes(args.verb))
+  if (!['scan', 'releases', 'compare', 'compare-parity', 'doctor'].includes(args.verb))
     throw new Error('Unknown command: ' + args.verb);
-  if (args.verb === 'compare' ? (!args.before || !args.after) : (args.before || args.after))
+  const isComparison = ['compare', 'compare-parity'].includes(args.verb);
+  if (isComparison ? (!args.before || !args.after) : (args.before || args.after))
     throw new Error('Compare requires --before FILE and --after FILE; other commands do not accept them');
 
   let report;
@@ -217,6 +220,14 @@ async function main() {
       ...compareScans(before.report, after.report, {migrationGate: args.migrationGate}),
       beforeScanSha256: before.sha256,
       afterScanSha256: after.sha256,
+    };
+  } else if (args.verb === 'compare-parity') {
+    const before = readComparisonReport(args.before);
+    const after = readComparisonReport(args.after);
+    report = {
+      ...compareParityReports(before.report, after.report),
+      beforeParitySha256: before.sha256,
+      afterParitySha256: after.sha256,
     };
   } else {
     report = inspectInstallation();
@@ -238,7 +249,7 @@ async function main() {
       writeFileSync(target, formatted ?? (JSON.stringify(report, null, 2) + '\n'), {flag: 'wx'});
     } catch (error) {
       if (error?.code === 'EEXIST')
-        throw new Error((args.verb === 'compare' ? 'Comparison' : 'Report') +
+        throw new Error((isComparison ? 'Comparison' : 'Report') +
           ' output already exists; choose a new --out path');
       throw new Error('Cannot write report; path omitted');
     }
@@ -282,6 +293,23 @@ async function main() {
         console.log('    ' + reason + ': ' + count);
       console.log('  Scan evidence only; not upgrade approval.');
     }
+  } else if (args.verb === 'compare-parity') {
+    console.log('A2UI archived cross-SDK parity: ' + report.comparableFixtures + ' / ' +
+      report.commonFixtures + ' common fixtures comparable; ' + (ok ? 'MATCH' : 'DRIFT'));
+    const {crossSdk, python, webCore} = report;
+    console.log('  cross-SDK disagreements: ' + crossSdk.resolved.length + ' resolved, ' +
+      crossSdk.newlyObserved.length + ' new, ' + crossSdk.persistent.length + ' persistent, ' +
+      crossSdk.directionChanged.length + ' reversed; stable agreement: ' + crossSdk.stableAgreement.length);
+    console.log('  Python decisions toward/away from reference: ' +
+      python.towardReference.length + '/' + python.awayFromReference.length);
+    console.log('  web_core decisions toward/away from reference: ' +
+      webCore.towardReference.length + '/' + webCore.awayFromReference.length);
+    console.log('  evidence review: ' + report.needsEvidenceReview.length +
+      '; added: ' + report.addedFixtures.length + '; removed: ' + report.removedFixtures.length);
+    console.log('  recorded label changes: Python=' + report.pythonVersionChanged +
+      ', web_core=' + report.webCoreVersionChanged + ', reference=' + report.referenceImplementationChanged +
+      '; baseline verdict changed=' + report.baselineVerdictChanged);
+    if (!ok) console.error('Review observed drift; neither report nor pinned baselines were modified');
   } else if (args.verb === 'releases') {
     for (const row of report.rows) {
       console.log(row.id + ': expected ' + row.expected +
