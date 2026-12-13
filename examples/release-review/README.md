@@ -29,6 +29,30 @@ retry the bounded probe only when registry access is available. Missing or
 invalid evidence exits 2 and produces no JSON summary. Do not retry merely to
 obtain a passing verdict.
 
+## Locate a reviewable row in your private archive
+
+For a report with multiple package pairs, opt into a row-level review:
+
+```sh
+node src/release-review.mjs --input examples/release-review/mixed.json --strict --review-rows
+```
+
+The optional `reviewRows` array contains only nonmatching rows, in original
+input order. The 1-based `row` number locates the entry in the private
+archive's `rows` array. The mixed sample identifies rows 2 (improvement),
+3 (regression) and 4 (inconclusive); a fully matching report returns an empty
+array. Each entry supplies a fixed `outcome`, `reason` and `action`.
+For example, review a newly resolving pair before updating its baseline,
+investigate peer constraints for a new conflict, and check registry access
+before retrying an inconclusive network failure.
+
+The action labels are derived from validated classifications, never copied
+from archived diagnostic text or suggested commands. No package names, pins,
+IDs, or raw diagnostics are added. Keep this optional report private:
+row positions and reason labels may still reveal sensitive information.
+The default aggregate JSON, strict/advisory exit codes and copied CI
+workflow remain unchanged.
+
 ## Adopt this gate in your repository
 
 1. Produce a complete report in a trusted environment using the Lab's
