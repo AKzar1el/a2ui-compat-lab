@@ -8,10 +8,13 @@ native v0.9.1 support, full SDK equivalence, rendered UI or action-value parity.
 
 ## Try both outcomes locally
 
-From the Lab root with Node.js 22, install the pinned root dependencies after
-reviewing [SECURITY.md](../../SECURITY.md) and your own security controls:
+From the Lab root with Node.js 22, review [SECURITY.md](../../SECURITY.md)
+and your own security controls. Run the native strict dependency audit before
+installing the pinned root dependencies. The audit needs npm registry access;
+stop if it fails. The actual replay is offline after pinned installation:
 
 ```sh
+node scripts/security-audit.mjs --strict
 npm ci --ignore-scripts --no-audit --no-fund
 node src/summary-compare.mjs --before-capture fixtures/lifecycle-v09.jsonl --after-capture examples/consumer-ci/websocket-v091.jsonl --after-format websocket-frames --after-accept-v091 --verify-chunks --compare-surface-targets --strict --report-dir out/headless-match
 node src/summary-compare.mjs --before-capture fixtures/lifecycle-v09.jsonl --after-capture examples/headless-structural-ci/drift-v091.jsonl --after-format websocket-frames --after-accept-v091 --verify-chunks --compare-surface-targets --strict --report-dir out/headless-drift
@@ -45,9 +48,13 @@ is v0.9, the explicit v0.9.1 opt-in. For a wrapped baseline use
 The explicit v0.9.1 opt-in normalizes messages to the pinned v0.9 replay lane;
 chunk checks cover normalized JSONL rather than WebSocket wire bytes.
 
-The template pins the Lab commit that introduced report bundles and passed
-main CI, installs only its root lockfile, and uses one strict command
-for all three artifacts. It does not activate Buttons, launch Chromium or open a
+The template pins an immutable Lab main revision with verified CI. It runs
+the Lab's native strict audit of both lockfiles before installing only the
+root SDK. Registry unavailability, an unexpected advisory or expiry of the
+trusted-local Zod 3 exception at 2026-12-14 00:00 UTC (exclusive) while the
+advisory remains reported stops the job before SDK installation or replay.
+Do not remove the audit or override dependencies to make the gate pass.
+After qualification it uses one strict command for all three artifacts. It does not activate Buttons, launch Chromium or open a
 WebSocket connection. Exit 1 fails the job while preserving the complete
 bundle; exit 2 does not qualify an artifact. Default behavior is no upload.
 Enable the repository Actions variable `A2UI_SHARE_HEADLESS_METADATA=true`

@@ -18,12 +18,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: AKzar1el/a2ui-compat-lab
-          ref: e3b8636df8e4eebdb8844d79f044dd7373818a3f
+          ref: 314d9373d9463cda42c11848009c127c7edec1c1
           path: a2ui-lab
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Enforce pinned dependency security policy
+        working-directory: a2ui-lab
+        run: node scripts/security-audit.mjs --strict
       - name: Install pinned headless SDK
         working-directory: a2ui-lab
         run: npm ci --ignore-scripts --no-audit --no-fund
