@@ -30,15 +30,15 @@ function captureBytes() {
 }
 
 const MAX_CAPTURE_BYTES = 512 * 1024;
-const USAGE = 'Usage: node examples/custom-catalog-migration/demo.mjs [--capture FILE] [--simulate-missing-registration] [--markdown]';
+const USAGE = 'Usage: node examples/custom-catalog-migration/demo.mjs [--capture FILE] [--simulate-missing-registration] [--markdown | --junit]';
 
 function parseArgs(args) {
-  let capture, simulate = false, markdown = false;
+  let capture, simulate = false, format = 'json';
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--simulate-missing-registration' && !simulate) {
       simulate = true;
-    } else if (args[i] === '--markdown' && !markdown) {
-      markdown = true;
+    } else if (['--markdown', '--junit'].includes(args[i]) && format === 'json') {
+      format = args[i].slice(2);
     } else if (args[i] === '--capture' && capture === undefined &&
         args[i + 1] && !args[i + 1].startsWith('--')) {
       capture = args[++i];
@@ -46,7 +46,7 @@ function parseArgs(args) {
       return null;
     }
   }
-  return {capture, simulate, markdown};
+  return {capture, simulate, format};
 }
 
 function readCapture(path) {
@@ -119,6 +119,34 @@ function renderMarkdown(review) {
   return lines.join('\n');
 }
 
+// The comparison supplies only fixed verdicts, numeric counts and booleans.
+// No capture identifiers, component names, errors or values enter the XML.
+function renderJUnit(review) {
+  const verdicts = new Set([
+    'observed-match-clean', 'observed-match-with-rejections', 'observed-drift', 'unsafe-recovery',
+  ]);
+  if (!verdicts.has(review.verdict)) throw new Error('Unsupported review verdict');
+  const clean = review.verdict === 'observed-match-clean';
+  const details = [
+    'Verdict: ' + review.verdict,
+    'Input frames: ' + review.inputFrames,
+    'Byte chunks verified: ' + (review.chunksVerified ? 'yes' : 'no'),
+    'Rejected frames (before/candidate): ' + review.before.rejectedCount + '/' + review.after.rejectedCount,
+    'Introduced rejections: ' + review.introducedRejections,
+    'Resolved rejections: ' + review.resolvedRejections,
+    'First changed frame (zero-based): ' + (review.firstChangedIndex ?? 'none'),
+  ].join('\n');
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuite name="a2ui-trusted-catalog-migration" tests="1" failures="' + (clean ? '0' : '1') + '" errors="0">',
+    '  <testcase classname="a2ui.trusted-catalog" name="clean-migration">',
+    clean ? '    <system-out>' + details + '</system-out>' :
+      '    <failure message="' + review.verdict + '">' + details + '</failure>',
+    '  </testcase>',
+    '</testsuite>',
+  ].join('\n');
+}
+
 export function runDemo(args, {
   write = line => console.log(line),
   writeError = line => console.error(line),
@@ -129,7 +157,7 @@ export function runDemo(args, {
     return 2;
   }
   try {
-    const {capture, simulate, markdown} = options;
+    const {capture, simulate, format} = options;
     const raw = capture === undefined ? captureBytes() : readCapture(capture);
     const review = compareTrustedCatalogCapture(raw, {
       beforeCatalogs: [makeCatalog(catalogId)],
@@ -137,7 +165,8 @@ export function runDemo(args, {
       afterCatalogs: [makeCatalog(simulate ? catalogId + '/replacement' : catalogId)],
       verifyChunks: true,
     });
-    write(markdown ? renderMarkdown(review) : JSON.stringify(review, null, 2));
+    write(format === 'markdown' ? renderMarkdown(review) :
+      format === 'junit' ? renderJUnit(review) : JSON.stringify(review, null, 2));
     return review.verdict === 'observed-match-clean' ? 0 : 1;
   } catch {
     writeError('Custom catalog migration demo failed.');

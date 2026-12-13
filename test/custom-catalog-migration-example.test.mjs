@@ -165,3 +165,45 @@ test('Markdown review does not report equal rejections as success or expose save
   assert.deepEqual(duplicate.output, []);
   assert.match(duplicate.errors[0], /^Usage:/);
 });
+
+test('JUnit migration gate reports a clean match and a missing registration as distinct CI outcomes', () => {
+  const clean = invoke(['--junit']);
+  assert.equal(clean.code, 0);
+  assert.deepEqual(clean.errors, []);
+  assert.equal(clean.output.length, 1);
+  assert.match(clean.output[0], /<testsuite name="a2ui-trusted-catalog-migration" tests="1" failures="0" errors="0">/);
+  assert.doesNotMatch(clean.output[0], /<failure\b/);
+  const drift = invoke(['--junit', '--simulate-missing-registration']);
+  assert.equal(drift.code, 1);
+  assert.deepEqual(drift.errors, []);
+  assert.match(drift.output[0], /tests="1" failures="1" errors="0"/);
+  assert.match(drift.output[0], /<failure message="observed-drift">/);
+  assert.match(drift.output[0], /First changed frame \(zero-based\): 0/);
+  assert.match(drift.output[0], /Introduced rejections: 3/);
+  for (const result of [clean, drift]) {
+    assert.match(result.output[0], /Byte chunks verified: yes/);
+    assert.doesNotMatch(result.output[0], /example-private-|ExampleText|example\.invalid|Catalog not found/);
+  }
+  assert.deepEqual(drift, invoke(['--simulate-missing-registration', '--junit']));
+});
+
+test('JUnit treats equal rejections as failed and invalid input as no report', t => {
+  const {create} = captureDirectory(t);
+  const file = create('private-input.xml.jsonl', JSON.stringify({
+    version:'v0.9', createSurface:{surfaceId:'private-surface', catalogId:'https://example.invalid/private-unregistered'},
+  }) + '\n');
+  const result = invoke(['--capture', file, '--junit']);
+  assert.equal(result.code, 1);
+  assert.deepEqual(result.errors, []);
+  assert.match(result.output[0], /<failure message="observed-match-with-rejections">/);
+  assert.match(result.output[0], /Rejected frames \(before\/candidate\): 1\/1/);
+  assert.doesNotMatch(result.output[0], /private-input|private-surface|private-unregistered|example\.invalid|Catalog not found/);
+  const malformed = create('private-malformed.jsonl', '{"private-value":true}\n');
+  for (const args of [['--junit', '--capture', malformed], ['--junit', '--markdown'],
+    ['--markdown', '--junit'], ['--junit', '--junit']]) {
+    const invalid = invoke(args);
+    assert.equal(invalid.code, 2);
+    assert.deepEqual(invalid.output, []);
+    assert.doesNotMatch(invalid.errors.join('\n'), /private-malformed|private-value/);
+  }
+});

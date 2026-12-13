@@ -242,3 +242,28 @@ the default. Only reduced report fields are rendered, never raw capture
 identifiers, values, SDK messages or paths. No file is written; review the
 structural metadata before sharing or redirecting stdout. This is still a
 headless comparison of trusted catalogs on one installed SDK.
+
+### JUnit migration gate for CI
+
+Use `--junit` instead of `--markdown` to publish a single JUnit test case
+from the same trusted-catalog comparison:
+
+```sh
+node examples/custom-catalog-migration/demo.mjs --junit > migration.xml
+node examples/custom-catalog-migration/demo.mjs --capture PRIVATE.jsonl --junit > migration.xml
+node examples/custom-catalog-migration/demo.mjs --simulate-missing-registration --junit > migration-drift.xml
+```
+
+A clean observed match exits 0 with one passing test. Drift, equal
+rejections, or unsafe recovery exit 1 with one failed test, including the
+reduced verdict, rejection counts, first changed frame (if any), and byte
+chunk verification. Invalid input, conflicting/repeated format flags, or
+execution errors exit 2 and emit no XML; do not upload the empty file that
+shell redirection may create in this case. Preserve the command's exit code
+as the CI gate, rather than treating successful artifact upload as a pass.
+
+The XML uses fixed test names and reduced numeric/boolean diagnostics; no
+raw capture identifiers, component names, values, SDK messages or paths are
+included. It compares two trusted registrations on one installed SDK, not a
+browser or a cross-SDK certification. Review structural metadata before
+sharing artifacts, and keep private captures local.
