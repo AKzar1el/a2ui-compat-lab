@@ -1,0 +1,63 @@
+# Copy to YOUR repository's .github/workflows/a2ui-trusted-catalog.yml.
+# Inactive Lab example. Trusted captures and developer-owned catalog code only.
+name: A2UI trusted catalog migration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout verified compatibility lab
+        uses: actions/checkout@v4
+        with:
+          repository: AKzar1el/a2ui-compat-lab
+          ref: 1b43db5e4c8e32f7ea37b68573773d8fc095e8d5
+          path: a2ui-lab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enforce pinned dependency security policy
+        working-directory: a2ui-lab
+        run: node scripts/security-audit.mjs --strict
+      - name: Install pinned headless SDK
+        working-directory: a2ui-lab
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Review trusted catalog registration
+        id: review
+        shell: bash
+        env:
+          LAB_ROOT: a2ui-lab
+          # Start with the checked-in synthetic capture, then supply trusted local bytes.
+          CAPTURE_PATH: ci/a2ui-catalog.jsonl
+        run: |
+          set -euo pipefail
+          report_dir="$(mktemp -d "$RUNNER_TEMP/a2ui-catalog.XXXXXX")"
+          report="$report_dir/migration.xml"
+          status=0
+          # Adapt the demo's trusted registration in source before using an app catalog.
+          node "$LAB_ROOT/examples/custom-catalog-migration/demo.mjs" \
+            --capture "$CAPTURE_PATH" --junit > "$report" || status=$?
+          case "$status" in
+            0|1)
+              test -s "$report" || exit 2
+              printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+          exit "$status"
+      # Structural metadata can still be sensitive; explicitly opt in.
+      - name: Upload reviewed JUnit metadata
+        if: ${{ always() && vars.A2UI_SHARE_CATALOG_METADATA == 'true' && steps.review.outputs.report != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2ui-trusted-catalog-migration
+          path: ${{ steps.review.outputs.report }}
+          if-no-files-found: error
+          retention-days: 1

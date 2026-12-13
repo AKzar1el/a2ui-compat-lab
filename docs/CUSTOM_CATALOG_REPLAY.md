@@ -267,3 +267,14 @@ raw capture identifiers, component names, values, SDK messages or paths are
 included. It compares two trusted registrations on one installed SDK, not a
 browser or a cross-SDK certification. Review structural metadata before
 sharing artifacts, and keep private captures local.
+
+### Reproducible saved-capture CI starter
+
+The [consumer starter](../examples/custom-catalog-migration/README.md)
+includes a public four-frame saved capture, a copyable manual CI workflow
+pinned to a verified Lab revision, and clean/drift JUnit commands. It gates
+the same reviewed trusted registration on one installed SDK, runs the
+existing strict dependency audit before replay, and opts in to reduced
+artifact upload only after a completed comparison. Review the security
+cutoff and trust boundary before adopting it; no active Lab workflow or
+dependency policy is changed.
