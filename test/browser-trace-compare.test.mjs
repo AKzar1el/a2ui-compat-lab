@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -272,7 +272,7 @@ test('optional PNG byte verification detects an altered screenshot despite ident
   try {
     // Tiny public-domain 1x1 PNG: actual binary evidence, never an HTTP dependency.
     const png = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==',
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==',
       'base64');
     const hash = createHash('sha256').update(png).digest('hex');
     const beforeTrace = join(dir, 'before.json');
@@ -409,6 +409,49 @@ test('failed report output never prints private paths or damages previous files'
         'Filesystem failure must not leak an absolute output path');
     }
     assert.equal(readFileSync(blockedParent, 'utf8'), 'original user file');
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('paired archived PNG verification rejects structurally incomplete images even with matching digests', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a2ui-browser-invalid-png-'));
+  try {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==',
+      'base64');
+    const beforeTrace = join(dir, 'before.json');
+    const afterTrace = join(dir, 'after.json');
+    const beforePng = join(dir, 'before.png');
+    const afterPng = join(dir, 'after.png');
+    const out = join(dir, 'report.json');
+    const args = ['--before', beforeTrace, '--after', afterTrace,
+      '--before-png', beforePng, '--after-png', afterPng, '--strict', '--json', '--out', out];
+    const writePair = (tracePath, pngPath, bytes) => {
+      writeFileSync(pngPath, bytes);
+      writeFileSync(tracePath, JSON.stringify({...trace(),
+        screenshotSha256: createHash('sha256').update(bytes).digest('hex')}));
+    };
+    const crcCorrupt = Buffer.from(png);
+    crcCorrupt[29] ^= 1;
+    for (const invalid of [png.subarray(0, 8), png.subarray(0, -12),
+      crcCorrupt, Buffer.concat([png, Buffer.from('PRIVATE_TRAILER')])]) {
+      // Equal hashes and equal malformed bytes must never produce verified MATCH.
+      writePair(beforeTrace, beforePng, invalid);
+      writePair(afterTrace, afterPng, invalid);
+      let result = spawnSync(process.execPath, [cli, ...args], {encoding: 'utf8'});
+      assert.equal(result.status, 2, result.stdout + result.stderr);
+      assert.match(result.stderr, /Invalid before PNG structure/);
+      assert.equal(result.stdout, '');
+      assert.equal(existsSync(out), false);
+      writePair(beforeTrace, beforePng, png);
+      result = spawnSync(process.execPath, [cli, ...args], {encoding: 'utf8'});
+      assert.equal(result.status, 2, result.stdout + result.stderr);
+      assert.match(result.stderr, /Invalid after PNG structure/);
+      assert.doesNotMatch(result.stderr, /PRIVATE_TRAILER/);
+      assert.equal(result.stdout, '');
+      assert.equal(existsSync(out), false);
+    }
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

@@ -4,6 +4,7 @@ import {lstatSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assertUniqueJsonMembers} from './json-member-evidence.mjs';
+import {hasCompletePng} from './browser-evidence.mjs';
 
 const MAX_INPUT_BYTES = 8 * 1024 * 1024;
 const MAX_PNG_BYTES = 32 * 1024 * 1024;
@@ -217,6 +218,8 @@ function verifyScreenshotFile(trace, file, label) {
     throw new Error('Invalid ' + label + ' PNG signature; contents omitted');
   if (createHash('sha256').update(bytes).digest('hex') !== trace.screenshotSha256.toLowerCase())
     throw new Error(label + ' PNG SHA-256 mismatch; file contents omitted');
+  if (!hasCompletePng(bytes))
+    throw new Error('Invalid ' + label + ' PNG structure; contents omitted');
 }
 
 function options(args) {
