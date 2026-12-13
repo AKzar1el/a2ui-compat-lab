@@ -48,7 +48,7 @@ function pngScanlines(width, height, bitsPerPixel, interlace) {
 
 // Validate chunk CRC, bounded IDAT decompression and PNG scanline filter bytes.
 // This is intentionally a browser-evidence preflight, not a full PNG decoder.
-function hasCompletePng(png) {
+export function hasCompletePng(png) {
   if (!png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
     return false;
   let offset = PNG_SIGNATURE.length;
