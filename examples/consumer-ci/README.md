@@ -59,13 +59,13 @@ range, transitive-only dependency, conflicting peer declaration, 0.15
 SDK, or v1.0 protocol cannot receive a false passing verdict.
 
 **Passing is only permission to attempt a real browser comparison**, not
-proof of the installed package graph, lockfile, generated capture or
-third-party compatibility. The separately immutable-pinned, manually
-copied [workflow](workflow.yml) does not yet execute this new preflight;
-run it yourself as an opt-in prerequisite. In particular do not force
-Zod4 or npm peer-dependency overrides to make an unsupported pair appear
-compatible. No npm registry calls or paid services are involved in
-the preflight.
+proof of the installed package graph, generated capture or third-party
+compatibility. The immutable-pinned [workflow](workflow.yml) now requires
+this metadata check with a real npm v2/v3 lockfile before any installation.
+Run the standalone command for an offline diagnosis first. In particular,
+do not force Zod4 or npm peer-dependency overrides to make an unsupported
+pair appear compatible. No registry calls or paid services are involved in
+the metadata preflight.
 
 ## Run a verified consumer-lane gate in the same Chromium command (opt-in)
 
@@ -99,11 +99,12 @@ capture inputs return exit **2** without revealing input data or paths.
 Passing the declaration gate does **not** authenticate installed dependencies,
 prove the capture's true protocol or validate a 0.15/v1.0 third-party renderer.
 
-The manually copied `workflow.yml` still intentionally does **not** invoke this
-new opt-in gate. Before running against your own consumer, review the workflow
-and explicitly add these arguments only after supplying real application paths
-and protocol provenance. This improvement changes the comparator CLI, not
-the protected workflow template or an existing consumer's CI configuration.
+The manually copied `workflow.yml` invokes the same gate with the application
+manifest, root lockfile, optional workspace selector and explicitly supplied
+capture protocol. This repeats the lightweight check immediately before
+replay, so a changed manifest or lockfile cannot silently bypass the gate.
+Review and adapt those paths to your actual application; a green declaration
+gate is still not installed-byte or capture-protocol attestation.
 
 ## Verify the local demo first
 
@@ -209,8 +210,23 @@ supply trusted capture generation. Replace `ci/a2ui-before.jsonl` and
 capture step. The example does not invent capture tooling and will fail
 closed when those files are missing.
 
-The workflow checks out the lab at an **immutable source commit containing the verified no-action Button geometry and Tab-focus runtime** (source-head React browser CI passed), installs
-the isolated published React/core dependencies, then uses a single
+The workflow checks out the lab at an **immutable, CI-verified main revision**.
+Set the job's `CONSUMER_MANIFEST` and `CONSUMER_LOCKFILE` to your real npm
+application files. For a named workspace, set `CONSUMER_WORKSPACE` (for
+example `packages/app`) and use its manifest plus the root lockfile. On manual
+dispatch, supply the actual `consumer_protocol` of the saved captures; there is
+no default. Unsupported metadata/protocol exits 1; invalid or missing files
+exit 2. Either stops before dependencies or Chromium are installed.
+
+The next step runs the Lab's native strict two-lockfile dependency audit.
+This needs npm registry access and fails closed on new findings, unavailable
+audit evidence, or expiry of the trusted-local Zod 3 exception at 2026-12-14
+00:00 UTC (exclusive) while the advisory remains reported. See the
+[security policy](../../SECURITY.md). A passing audit under the exception is
+not a clean audit or permission to expose the harness to untrusted input.
+Do not remove the audit or use peer overrides to force the example to run.
+Only after those checks pass does the workflow install the isolated published
+React/core dependencies and use a single
 `--require-no-observed-failures --compare-rendered-text --compare-button-geometry --compare-button-focus --strict --report-dir`
 comparison. Observed replay failures, rendered-Text drift, Button relocation or changed
 Tab reachability fail CI. A disabled Button may become unreachable while
