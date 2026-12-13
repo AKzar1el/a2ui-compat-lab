@@ -4,6 +4,36 @@
 
 [![A2UI Compatibility CI](https://github.com/AKzar1el/a2ui-compat-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/AKzar1el/a2ui-compat-lab/actions/workflows/ci.yml)
 
+## Choose a consumer CI starter
+
+Start with the evidence you already have, rather than installing every SDK or
+running Chromium for a headless question. These seven copyable examples are
+manual workflows, not official A2UI certification or hosted services.
+
+| What you want to check | Start here | What a passing result does not prove |
+| --- | --- | --- |
+| Visible Text, Button geometry or keyboard Tab reachability changed between two v0.9 captures | [Real Chromium replay](examples/consumer-ci/README.md) (pinned React/core 0.14; verify your consumer SDK lane first) | Button activation, a different renderer, or v1.0 behavior |
+| Workflow structure changed between saved JSONL or WebSocket server-frame captures | [Headless structural comparison](examples/headless-structural-ci/README.md) (pinned core, explicit v0.9.1 normalization opt-in) | Rendered UI, live WebSocket behavior or action-value parity |
+| A trusted application catalog registration changed | [Custom catalog migration](examples/custom-catalog-migration/README.md) (one capture, before/candidate trusted registration, one pinned core) | Cross-SDK compatibility, browser rendering or arbitrary catalog validity |
+| A deliberate SDK upgrade changed recorded validator decisions | [SDK scan migration](examples/scan-migration/README.md) (two archived scans, offline comparator) | Installed package provenance, dependency security or browser behavior |
+| TypeScript and Python decisions changed during an SDK upgrade | [Cross-SDK parity migration](examples/parity-migration/README.md) (two archived parity reports, offline comparator) | Live SDK execution or correctness merely because the SDKs agree |
+| An archived package-resolution probe needs review | [Release report review](examples/release-review/README.md) (one saved report, offline reviewer) | A new registry probe or successful installation; expected conflicts can match |
+| A v1.0 capture may retain old binding shapes | [v1.0 binding migration review](examples/v1-binding-migration/README.md) (one capture, opt-in input/event-context scopes) | That a literal object is invalid, or that a v1 renderer or writeback works |
+
+Run the public demo in the selected starter before adapting its paths; examples
+use deliberately constructed evidence, not proof of a real consumer upgrade.
+For the strict gates, inspect each starter's exit-code contract: exit 1 can
+mean reviewable drift or an advisory, and exit 2 means invalid evidence or
+execution/output failure. Neither is a passing qualification.
+
+Use only developer-owned, trusted local captures and catalog code. Follow the
+[security policy](SECURITY.md) and each starter's dependency/audit gates before
+running a pinned SDK; a green result under the temporary Zod 3 exception is not
+a clean audit. Never remove the audit to make an expired or unexpected finding
+pass. Keep raw captures and reports private; reduced metadata can still be
+sensitive, so sharing is opt-in. The offline archive reviewers do not replace
+independent dependency, live SDK or renderer checks.
+
 **v1.0 migration check (experimental):** Inspect a developer-owned v1.0 surface JSONL
 capture for ambiguous old v0.9-shaped Text bindings before interpreting its UI.
 Run `node src/v1-text-binding-preflight.mjs --input PRIVATE.jsonl`;
