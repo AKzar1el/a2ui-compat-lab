@@ -49,3 +49,22 @@ test('missing archived evidence produces exit 2 and no JSON summary', () => {
   assert.equal(result.stdout, '');
   assert.doesNotMatch(result.stderr, /missing-report|\.json/);
 });
+
+const recipe = readFileSync(new URL('../examples/release-review/workflow.yml', import.meta.url), 'utf8');
+const guide = readFileSync(new URL('../examples/release-review/README.md', import.meta.url), 'utf8');
+
+test('archived release starter pins the row-aware reviewer and opts into row detail explicitly', () => {
+  assert.match(recipe, /^          ref: 4b11f5a12ea43a8c4aff38e91571274018c9e8fc\r?$/m);
+  assert.match(recipe, /INCLUDE_REVIEW_ROWS: \$\{\{ vars\.A2UI_INCLUDE_RELEASE_REVIEW_ROWS \}\}/);
+  assert.match(recipe, /args=\(--input "\$RELEASE_REPORT" --strict\)/);
+  assert.match(recipe, /if \[\[ "\$\{INCLUDE_REVIEW_ROWS:-\}" == 'true' \]\]; then\r?\n +args\+=\(--review-rows\)\r?\n +fi/);
+  assert.match(recipe, /node a2ui-lab\/src\/release-review\.mjs "\$\{args\[@\]\}" > "\$report" \|\| status=\$\?/);
+});
+
+test('row-detail selection does not authorize sharing or upload invalid evidence', () => {
+  assert.match(recipe, /if \[\[ "\$status" == 0 \|\| "\$status" == 1 \]\]; then/);
+  assert.match(recipe, /always\(\) && vars\.A2UI_SHARE_RELEASE_REVIEW_METADATA == 'true' && steps\.review\.outputs\.report != ''/);
+  assert.match(guide, /A2UI_INCLUDE_RELEASE_REVIEW_ROWS/);
+  assert.match(guide, /A2UI_SHARE_RELEASE_REVIEW_METADATA/);
+  assert.match(guide, /row positions/);
+});

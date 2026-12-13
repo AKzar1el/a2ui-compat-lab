@@ -50,8 +50,8 @@ The action labels are derived from validated classifications, never copied
 from archived diagnostic text or suggested commands. No package names, pins,
 IDs, or raw diagnostics are added. Keep this optional report private:
 row positions and reason labels may still reveal sensitive information.
-The default aggregate JSON, strict/advisory exit codes and copied CI
-workflow remain unchanged.
+The default aggregate JSON and strict/advisory exit codes remain unchanged.
+The copied CI workflow can independently opt into row detail as described below.
 
 ## Adopt this gate in your repository
 
@@ -65,17 +65,20 @@ workflow remain unchanged.
    example, not an enabled Lab workflow. Replace the fixed input path with
    an archived report from your trusted evidence step. Do not commit a private
    report solely to satisfy the example.
-3. The workflow pins the Lab to the verified revision that introduced offline
-   review. It checks the archive using Node's built-in modules, with no npm
+3. The workflow pins the Lab to the verified revision that introduced row-level
+   offline review. It checks the archive using Node's built-in modules, with no npm
    installation or registry probe. Exit 0 passes the recorded expectation
    check, exit 1 requires review, and exit 2 means invalid evidence or invocation.
 
-By default, the workflow does not print or upload the JSON summary. It optionally
-uploads only the reduced counts and fixed reason labels (including on reviewable
-drift) when the Actions variable `A2UI_SHARE_RELEASE_REVIEW_METADATA` is set to
-`true`. Invalid or missing evidence produces no artifact. Aggregate counts may
-still be sensitive; review your sharing policy first. Raw reports, package pins,
-case identifiers and diagnostic excerpts remain private.
+By default, the workflow produces aggregate JSON without printing or uploading
+it. Set the Actions variable `A2UI_INCLUDE_RELEASE_REVIEW_ROWS` to `true` to
+include the optional nonmatching row positions and fixed action labels. This
+does not enable sharing. Separately set `A2UI_SHARE_RELEASE_REVIEW_METADATA` to
+`true` to upload the selected reduced report, including on reviewable drift.
+Leave both variables unset for the default behavior. Invalid or missing evidence
+produces no artifact. Both aggregate counts and row positions may be sensitive;
+review your sharing policy before enabling either option. Raw reports, package
+pins, case identifiers and diagnostic excerpts remain private.
 
 A matching report is not evidence that every package resolves: expected
 dependency conflicts can match too. Keep independent dependency/security,
