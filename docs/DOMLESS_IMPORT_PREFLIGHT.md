@@ -80,3 +80,28 @@ scripts, or contact the network itself. This is Node export-resolution
 preflight, not Metro/Hermes, React Native, supply-chain or actual UI proof.
 Hoisted-only and workspace-only imports fail closed rather than risk
 attributing an ancestor's SDK version to the consumer.
+
+## Publish a strict JUnit result in consumer CI
+
+For a CI test viewer, opt in to a fixed two-test JUnit report instead of JSON:
+
+```sh
+node src/domless-browser-import-preflight.mjs --strict --junit > domless-import.xml
+```
+
+Add `--project-root /path/to/your/app` to check a trusted consumer install.
+Only the processing contract and Lit-free basic v1 API are testcases. A
+known missing, DOM-dependent or incomplete required entrypoint fails that
+testcase; optional legacy catalog imports are not pass/fail testcases.
+Exit 0 means both required contracts loaded, exit 1 means at least one
+observed contract failure, and exit 2 means invalid options, metadata or
+unexpected execution failure. On exit 2 no XML is emitted; do not upload
+an empty or incomplete redirected file. Preserve the command's exit code
+and publish the XML only on exit 0 or 1. This format requires `--strict`
+and does not change the default JSON report.
+
+The report contains fixed contract names and failure categories, not SDK
+version labels, package paths, stacks, or consumer values. Even this
+reduced compatibility metadata should only be shared intentionally.
+This remains a Node browser-condition import check, not an actual React
+Native runtime test, renderer check or security qualification.

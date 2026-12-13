@@ -158,6 +158,16 @@ test('explicit consumer root probes its own SDK instead of the lab dependency', 
       ['loaded', 'loaded', 'dom-required', 'dom-required']);
     assert.equal(supported.stdout.includes(root), false);
     assert.equal(supported.stderr, '');
+    const junitPass = run(['--strict', '--junit']);
+    assert.equal(junitPass.status, 0, junitPass.stderr);
+    assert.match(junitPass.stdout, /tests="2" failures="0"/);
+    assert.ok(!junitPass.stdout.includes(root) && !junitPass.stdout.includes('9.9.9'));
+    writeFileSync(join(sdk, 'legacy.mjs'), "throw new Error('private-marker');\n");
+    const junitError = run(['--strict', '--junit']);
+    assert.equal(junitError.status, 2);
+    assert.equal(junitError.stdout, '');
+    assert.ok(!junitError.stderr.includes(root) && !junitError.stderr.includes('private-marker'));
+    writeFileSync(join(sdk, 'legacy.mjs'), 'export class Legacy extends HTMLElement {}\n');
     // A loadable processing stub must not yield false readiness for the consumer.
     writeFileSync(processingFile, 'export const processor = true;\n');
     const processingStub = run(['--strict']);

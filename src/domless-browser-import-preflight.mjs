@@ -128,13 +128,41 @@ export function inspectPublishedBrowserImports(installRoot = ROOT) {
   };
 }
 
+const observedStates = new Set(['loaded', 'dom-required', 'not-exported', 'incomplete-api']);
+
+function hasUnexpectedImportState(cases) {
+  return cases.some(item => !observedStates.has(item.state));
+}
+
+// JUnit contains only fixed contract names and observed states, never SDK
+// labels, stack traces or consumer paths. An execution error is not a test result.
+export function formatDomlessJunit(cases) {
+  if (!Array.isArray(cases) || cases.length !== ENTRIES.length ||
+      cases.some((item, index) => item?.name !== ENTRIES[index].name) ||
+      hasUnexpectedImportState(cases)) throw new Error('Invalid import evidence');
+  const required = cases.slice(0, 2);
+  const failures = required.filter(item => item.state !== 'loaded').length;
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuite name="A2UI DOM-less import contracts" tests="2" failures="${failures}" errors="0" skipped="0">`,
+    ...required.map(({name, state}) =>
+      `  <testcase classname="a2ui.domless" name="${name}">` +
+      (state === 'loaded' ? '' : `<failure message="${state}"/>`) + '</testcase>'),
+    '</testsuite>',
+    '',
+  ].join('\n');
+}
+
 function main(args) {
   let strict = false;
+  let junit = false;
   let projectRoot = null;
   let invalid = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--strict' && !strict) {
       strict = true;
+    } else if (args[i] === '--junit' && !junit) {
+      junit = true;
     } else if (args[i] === '--project-root' && projectRoot === null &&
         args[i + 1] && !args[i + 1].startsWith('--')) {
       projectRoot = resolve(args[++i]);
@@ -143,15 +171,15 @@ function main(args) {
       break;
     }
   }
-  if (invalid) {
-    process.stderr.write('Usage: node src/domless-browser-import-preflight.mjs [--strict] [--project-root DIR]\n');
+  if (invalid || (junit && !strict)) {
+    process.stderr.write('Usage: node src/domless-browser-import-preflight.mjs [--strict [--junit]] [--project-root DIR]\n');
     process.exitCode = 2;
     return;
   }
   try {
     const report = inspectPublishedBrowserImports(projectRoot ?? ROOT);
-    process.stdout.write(JSON.stringify(report) + '\n');
-    if (report.cases.some(item => !['loaded', 'dom-required', 'not-exported', 'incomplete-api'].includes(item.state)))
+    process.stdout.write(junit ? formatDomlessJunit(report.cases) : JSON.stringify(report) + '\n');
+    if (hasUnexpectedImportState(report.cases))
       process.exitCode = 2;
     else if (strict && !report.domlessReady)
       process.exitCode = 1;
