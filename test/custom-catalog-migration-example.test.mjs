@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, writeFileSync, unlinkSync, rmdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {runDemo} from '../examples/custom-catalog-migration/demo.mjs';
 
 function invoke(args) {
@@ -205,5 +206,16 @@ test('JUnit treats equal rejections as failed and invalid input as no report', t
     assert.equal(invalid.code, 2);
     assert.deepEqual(invalid.output, []);
     assert.doesNotMatch(invalid.errors.join('\n'), /private-malformed|private-value/);
+  }
+});
+
+test('checked-in saved consumer capture reproduces both JUnit gate outcomes', () => {
+  const capture = fileURLToPath(new URL(
+    '../examples/custom-catalog-migration/capture.jsonl', import.meta.url));
+  for (const flags of [[], ['--simulate-missing-registration']]) {
+    const saved = invoke(['--capture', capture, '--junit', ...flags]);
+    assert.deepEqual(saved, invoke(['--junit', ...flags]));
+    assert.equal(saved.code, flags.length ? 1 : 0);
+    assert.doesNotMatch(saved.output[0], /example-private-|ExampleText|example\.invalid/);
   }
 });

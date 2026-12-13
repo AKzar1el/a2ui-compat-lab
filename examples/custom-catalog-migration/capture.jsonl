@@ -1,0 +1,4 @@
+{"version":"v0.9","createSurface":{"surfaceId":"example-private-surface","catalogId":"https://example.invalid/a2ui/migration-demo/v0_9"}}
+{"version":"v0.9","updateDataModel":{"surfaceId":"example-private-surface","path":"/","value":{"label":"example-private-value"}}}
+{"version":"v0.9","updateComponents":{"surfaceId":"example-private-surface","components":[{"id":"root","component":"ExampleText","text":{"path":"/label"}}]}}
+{"version":"v0.9","createSurface":{"surfaceId":"basic-control","catalogId":"__BASIC_CATALOG__"}}
