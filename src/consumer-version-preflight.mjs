@@ -145,6 +145,26 @@ export function evaluateManifest(manifest, protocol) {
 }
 
 
+// Report fixed reason labels, never private package names, paths or values.
+function classifySdkLockRecord(packages, name, selected) {
+  // A malformed nearest record still shadows a valid hoisted record.
+  const ancestors = selected === null ? [] : selected.split('/');
+  const candidates = [];
+  while (ancestors.length > 0) {
+    candidates.push(`${ancestors.join('/')}/node_modules/${name}`);
+    ancestors.pop();
+  }
+  candidates.push(`node_modules/${name}`);
+  const key = candidates.find(candidate => Object.hasOwn(packages, candidate));
+  if (key === undefined) return 'missing_record';
+  const installed = packages[key];
+  if (!isRecord(installed)) return 'invalid_record';
+  if (installed.link !== undefined && installed.link !== false) return 'linked_or_invalid_link';
+  if (installed.name !== undefined && installed.name !== name) return 'package_name_mismatch';
+  if (installed.version !== '0.14.0') return 'unexpected_version';
+  return 'exact_version_record';
+}
+
 // An npm lockfile is metadata, not proof of the files loaded by a live app.
 // Check both its root declarations and direct resolution entries, without
 // reporting private package names, lockfile paths or dependency graph data.
@@ -158,6 +178,7 @@ export function evaluateConsumer(manifest, protocol, lockfile, {workspace} = {})
   }
   if (!isRecord(lockfile)) throw new Error('Invalid lockfile shape; input contents omitted');
   let reason = 'lockfile_unsupported';
+  let sdkRecords;
   if ([2, 3].includes(lockfile.lockfileVersion) &&
       isRecord(lockfile.packages) && isRecord(lockfile.packages[''])) {
     const root = selected === null ? lockfile.packages[''] : lockfile.packages[selected];
@@ -178,25 +199,14 @@ export function evaluateConsumer(manifest, protocol, lockfile, {workspace} = {})
           declared.every((value, index) => value === locked[index]);
       }));
       if (!matchingRoot) reason = 'lockfile_root_mismatch';
-      else if (SDK.every(name => {
-        // Node checks each ancestor's node_modules before reaching the root.
-        const ancestors = selected === null ? [] : selected.split('/');
-        let installed;
-        let found = false;
-        while (ancestors.length > 0) {
-          const key = `${ancestors.join('/')}/node_modules/${name}`;
-          if (Object.hasOwn(lockfile.packages, key)) {
-            installed = lockfile.packages[key];
-            found = true;
-            break;
-          }
-          ancestors.pop();
-        }
-        if (!found) installed = lockfile.packages[`node_modules/${name}`];
-        return isRecord(installed) && installed.version === '0.14.0' &&
-          installed.link !== true;
-      })) reason = 'lockfile_exact_pair';
-      else reason = 'lockfile_sdk_mismatch';
+      else {
+        sdkRecords = {
+          react: classifySdkLockRecord(lockfile.packages, SDK[0], selected),
+          webCore: classifySdkLockRecord(lockfile.packages, SDK[1], selected),
+        };
+        reason = Object.values(sdkRecords).every(label => label === 'exact_version_record')
+          ? 'lockfile_exact_pair' : 'lockfile_sdk_mismatch';
+      }
     }
   }
   const report = base.eligible && reason !== 'lockfile_exact_pair'
@@ -206,6 +216,7 @@ export function evaluateConsumer(manifest, protocol, lockfile, {workspace} = {})
     lockfileCheck: {
       recordedExactPair: reason === 'lockfile_exact_pair',
       reason,
+      ...(reason === 'lockfile_sdk_mismatch' ? {sdkRecords} : {}),
       ...(selected !== null ? {scope: 'npm-workspace'} : {}),
     },
     limitations: 'Manifest and npm lockfile metadata only; no installed-files, runtime, capture or third-party compatibility verification.',

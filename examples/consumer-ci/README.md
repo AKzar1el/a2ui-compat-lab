@@ -32,11 +32,21 @@ node src/consumer-version-preflight.mjs --manifest /path/to/your/package.json --
 With `--lockfile`, exit 0 additionally requires the root lockfile's A2UI
 declarations to match the manifest and its direct
 `node_modules/@a2ui/react` and `node_modules/@a2ui/web_core` records to
-both say version `0.14.0` (not symlinked). A stale lockfile, missing direct
+both say version `0.14.0` (not symlinked, and any recorded package name must
+match the expected SDK). A stale lockfile, missing direct
 package record, unsupported npm lockfile v1, or workspace-only lockfile
 fails closed with exit 1. Malformed/oversized lockfile input fails with
 exit 2. Package names, paths, resolution URLs and private manifest values
 never appear in the fixed-label report; the input lockfile is not uploaded.
+For a verified root/workspace whose SDK records do not match, the JSON
+`lockfileCheck.sdkRecords` field identifies **both** packages (`react` and
+`webCore`) using fixed labels: `missing_record`, `invalid_record`,
+`unexpected_version`, `linked_or_invalid_link`, `package_name_mismatch` or
+`exact_version_record`. This helps locate the dependency to inspect without
+disclosing a private package identity, version string or workspace path.
+Inspect the nearest lockfile record, not a healthy hoisted fallback; the
+diagnostic does not fetch packages or authenticate installed files.
+
 Without a workspace selector, this check applies to the **root npm application**.
 For an explicit npm v2/v3 workspace, pass the workspace manifest, the **root**
 lockfile and an exact lockfile package path, such as `packages/app`:
