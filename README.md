@@ -7,13 +7,14 @@
 ## Choose a consumer CI starter
 
 Start with the evidence you already have, rather than installing every SDK or
-running Chromium for a headless question. These seven copyable examples are
+running Chromium for a headless question. These eight copyable examples are
 manual workflows, not official A2UI certification or hosted services.
 
 | What you want to check | Start here | What a passing result does not prove |
 | --- | --- | --- |
 | Visible Text, Button geometry or keyboard Tab reachability changed between two v0.9 captures | [Real Chromium replay](examples/consumer-ci/README.md) (pinned React/core 0.14; verify your consumer SDK lane first) | Button activation, a different renderer, or v1.0 behavior |
 | Workflow structure changed between saved JSONL or WebSocket server-frame captures | [Headless structural comparison](examples/headless-structural-ci/README.md) (pinned core, explicit v0.9.1 normalization opt-in) | Rendered UI, live WebSocket behavior or action-value parity |
+| A directly installed SDK must expose DOM-less import contracts | [DOM-less consumer import](examples/domless-import-ci/README.md) (Node browser condition, fixed required exports) | React Native/Metro/Hermes execution or renderer compatibility |
 | A trusted application catalog registration changed | [Custom catalog migration](examples/custom-catalog-migration/README.md) (one capture, before/candidate trusted registration, one pinned core) | Cross-SDK compatibility, browser rendering or arbitrary catalog validity |
 | A deliberate SDK upgrade changed recorded validator decisions | [SDK scan migration](examples/scan-migration/README.md) (two archived scans, offline comparator) | Installed package provenance, dependency security or browser behavior |
 | TypeScript and Python decisions changed during an SDK upgrade | [Cross-SDK parity migration](examples/parity-migration/README.md) (two archived parity reports, offline comparator) | Live SDK execution or correctness merely because the SDKs agree |
