@@ -142,3 +142,28 @@ an advisory result exits 0.
 A clean paired advisory does not establish identical components or
 coverage, binding intent, actual renderer behavior, two-way writeback
 or conformance. The comparison needs no installed npm dependencies.
+
+### Use the paired coverage gate in consumer CI
+
+Choose the [paired consumer workflow](workflow-pair.yml) instead of the
+single-capture JUnit starter when the migration must preserve inspected
+message and slot counts. Copy it into your application's
+`.github/workflows/a2ui-v1-pair.yml` and replace the before/after paths
+with two trusted captures produced by your application. It runs the
+existing paired comparator with Node.js 22 from an immutable Lab revision;
+no SDK installation, browser or model endpoint is required.
+
+The manual workflow passes on exit 0 only. Exit 1 retains a reduced
+Markdown review for remaining candidates, changed inspection counts or no
+inspected slots. Exit 2 fails without publishing a comparison path.
+A reduction in candidates due to removed inspected slots therefore cannot
+pass this gate. Equal inspection counts are still not component identity
+or proof of unchanged behavior.
+
+No artifact is uploaded by default. After reviewing whether structural
+counts may be shared, set `A2UI_SHARE_V1_PAIR_METADATA=true` to retain
+only the generated Markdown for one day, including on review failure.
+Raw captures are never uploaded. Keep private captures on an approved
+runner. This dependency-free advisory is not an SDK execution or
+dependency-security result, and does not replace the security policy
+for any subsequent SDK installation or replay.

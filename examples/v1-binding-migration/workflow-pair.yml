@@ -1,0 +1,55 @@
+# Copy to YOUR repository's .github/workflows/a2ui-v1-pair.yml.
+# This is not an enabled Lab workflow. Supply two trusted local captures.
+name: A2UI v1 paired binding migration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout compatibility lab
+        uses: actions/checkout@v4
+        with:
+          repository: AKzar1el/a2ui-compat-lab
+          ref: e4a46f30da07d68ac3dc90c526f9ba94c642a002
+          path: a2ui-lab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare paired v1 binding evidence
+        id: compare
+        shell: bash
+        env:
+          # Replace with paths from your trusted capture-generation step.
+          BEFORE_CAPTURE: ci/a2ui-v1-before.jsonl
+          AFTER_CAPTURE: ci/a2ui-v1-after.jsonl
+        run: |
+          set -euo pipefail
+          report_dir="$(mktemp -d "$RUNNER_TEMP/a2ui-v1-pair.XXXXXX")"
+          report="$report_dir/binding-migration.md"
+          status=0
+          node a2ui-lab/src/v1-binding-migration-compare.mjs \
+            --before "$BEFORE_CAPTURE" --after "$AFTER_CAPTURE" \
+            --strict --markdown --out "$report" || status=$?
+          if [[ "$status" == 0 || "$status" == 1 ]]; then
+            [[ -s "$report" ]] || exit 2
+            printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+      # Structural counts may still be sensitive; explicitly opt in.
+      - name: Upload reviewed paired migration metadata
+        if: ${{ always() && vars.A2UI_SHARE_V1_PAIR_METADATA == 'true' && steps.compare.outputs.report != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2ui-v1-binding-pair
+          path: ${{ steps.compare.outputs.report }}
+          if-no-files-found: ignore
+          retention-days: 1
