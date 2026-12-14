@@ -29,6 +29,11 @@ retry the bounded probe only when registry access is available. Missing or
 invalid evidence exits 2 and produces no JSON summary. Do not retry merely to
 obtain a passing verdict.
 
+Definitive saved observations with runner metadata must agree with the recorded
+exit code, signal, runner error and npm error code. Contradictory or incomplete
+runner metadata exits 2 without a report; a legacy classification-only archive
+with no runner fields remains readable and is not independently authenticated.
+
 ## Locate a reviewable row in your private archive
 
 For a report with multiple package pairs, opt into a row-level review:

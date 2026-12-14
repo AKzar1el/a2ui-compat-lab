@@ -25,6 +25,23 @@ const reviewActions = {
   'other-npm-error': 'inspect-npm-error',
 };
 
+// Old classification-only archives remain readable; a definitive observation
+// with runner evidence must agree with the recorded process result.
+function assertDefinitiveRunnerEvidence(row) {
+  const keys = ['exitCode', 'signal', 'errorCode', 'npmErrorCode'];
+  if (!keys.some(key => Object.hasOwn(row, key))) return;
+  const {exitCode, signal, errorCode, npmErrorCode, observed} = row;
+  const cleanExit = keys.every(key => Object.hasOwn(row, key)) &&
+    Number.isSafeInteger(exitCode) && exitCode >= 0 &&
+    signal === null && errorCode === null;
+  const consistent = observed === 'resolves'
+    ? exitCode === 0 && npmErrorCode === null
+    // Older npm versions can report the conflict in a heading without a code.
+    : exitCode > 0 && (npmErrorCode === 'ERESOLVE' || npmErrorCode === null);
+  if (!cleanExit || !consistent)
+    throw new Error('Inconsistent release report runner evidence');
+}
+
 // Review recorded observations, never treat an unavailable registry as evidence of drift.
 export function reviewReleaseReport(report, {includeReviewRows = false} = {}) {
   if (report?.reportVersion !== 1 || report.kind !== 'published-package-resolution')
@@ -37,6 +54,7 @@ export function reviewReleaseReport(report, {includeReviewRows = false} = {}) {
     const {observed, expected, failureKind, matchesExpectation} = row;
     if (matchesExpectation !== (observed === expected)) throw new Error('Inconsistent release report verdict');
     if (observed === 'resolves' || observed === 'ERESOLVE') {
+      assertDefinitiveRunnerEvidence(row);
       if (failureKind !== (observed === 'resolves' ? null : 'dependency-conflict'))
         throw new Error('Inconsistent release report classification');
       if (matchesExpectation) counts.matched++;
