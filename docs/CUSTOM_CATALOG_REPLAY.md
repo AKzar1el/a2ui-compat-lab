@@ -85,6 +85,52 @@ negative-control SDK errors are distinct from the zero-error positive path.
 No arbitrary functions are loaded from captures. This is a regression
 example, not security isolation certification. Exact-head CI is required.
 
+### Action contexts: validate the emitted payload
+
+The pinned React/core 0.14.0 Chromium regression in [PR #197](https://github.com/AKzar1el/a2ui-compat-lab/pull/197)
+also exercises a Button whose action context calls the catalog's own
+`labScopedLabel` function. Two trusted catalogs resolve that same function
+name independently. Updating the model before a later click changes only
+the affected surface's emitted context; resolution uses dispatch-time data.
+
+The basic-catalog negative control uses a function that is not registered.
+It reports a surface error **but still dispatches an action**: the unresolved
+`value` property is omitted from the serialized context, while the literal
+`control: "safe"` remains. Replacing the expression with a valid model
+binding restores the complete payload. Do not equate an expression error
+with action suppression. Validate required action-context fields in your
+host before performing application side effects.
+
+### Validation messages across the pinned SDKs
+
+[PR #198](https://github.com/AKzar1el/a2ui-compat-lab/pull/198) tests a
+trusted structured validator returning an invalid result with
+`message: "function message"`, `severity: "error"` and `code: "LAB"`,
+while the component's check declares `message: "rule message"`.
+
+| Tested lane | Invalid message | Observed behavior |
+| --- | --- | --- |
+| React/core 0.14.0, Chromium | function message | Invalid/valid/invalid updates preserve Button DOM identity; three pointer attempts emit only the valid action. |
+| Core 0.15.0, headless Node | rule message | Invalid/valid/invalid updates preserve resolver identity; structured error severity and code are retained. |
+
+These observations apply to the pinned versions and fixtures, not a
+protocol-wide precedence rule or a React 0.15.0 rendering claim.
+For consistent user-facing validation text across those lanes, avoid
+conflicting function and check messages. Test your own trusted catalog
+against each SDK version before upgrading.
+
+After installing the repository's pinned dependencies as described in the
+README, reproduce the headless assertion with
+`node --test test/custom-validation-precedence.test.mjs`. The separate
+browser assertion is part of `npm test --prefix renderer-react` (requires
+the pinned Playwright Chromium runtime). The source is in
+[custom-catalog-regression.mjs](../renderer-react/scripts/custom-catalog-regression.mjs)
+and [custom-validation-precedence.test.mjs](../test/custom-validation-precedence.test.mjs).
+Follow [SECURITY.md](../SECURITY.md): the pinned Zod advisory remains
+unresolved; these examples are for trusted local development only and do
+not override the dependency-audit gate.
+
+
 ## Saved custom-catalog JSONL recovery summary
 
 For developer-owned v0.9 message captures, the opt-in helper
