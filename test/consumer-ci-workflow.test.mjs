@@ -6,7 +6,13 @@ import {assertConsumerCiPin} from '../renderer-react/scripts/consumer-ci-contrac
 const recipe = readFileSync(new URL('../examples/consumer-ci/workflow.yml', import.meta.url), 'utf8');
 
 test('copyable Chromium recipe requires the actual protocol and qualifies metadata before installation', () => {
-  assert.match(recipe, /consumer_protocol:\n\s+description:[^\n]+\n\s+required: true\n\s+type: string/);
+  const protocolDeclaration = /consumer_protocol:\r?\n[ \t]+description:[^\r\n]+\r?\n[ \t]+required: true\r?\n[ \t]+type: string/;
+  for (const newline of ['\n', '\r\n']) {
+    const workflow = recipe.replace(/\r?\n/g, newline);
+    assert.match(workflow, protocolDeclaration);
+    assert.doesNotMatch(workflow.replace(protocolDeclaration, declaration =>
+      declaration.replace('required: true', 'required: false')), protocolDeclaration);
+  }
   assert.match(recipe, /CONSUMER_PROTOCOL: \$\{\{ inputs\.consumer_protocol \}\}/);
   assert.doesNotMatch(recipe, /CONSUMER_PROTOCOL:\s*['"]?v0\.9/);
   const preflight = recipe.indexOf('node a2ui-lab/src/consumer-version-preflight.mjs');
