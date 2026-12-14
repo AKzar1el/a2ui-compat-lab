@@ -1,0 +1,62 @@
+# Copy to YOUR repository's .github/workflows/a2ui-domless-import.yml.
+# Inactive Lab example. Trusted, directly installed consumer SDK only.
+name: A2UI DOM-less import contracts
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted application
+        uses: actions/checkout@v4
+        with:
+          path: application
+          persist-credentials: false
+      - name: Checkout verified compatibility lab
+        uses: actions/checkout@v4
+        with:
+          repository: AKzar1el/a2ui-compat-lab
+          ref: e4a46f30da07d68ac3dc90c526f9ba94c642a002
+          path: a2ui-lab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enforce Lab dependency security policy
+        working-directory: a2ui-lab
+        run: node scripts/security-audit.mjs --strict
+      - name: Audit the consumer lockfile
+        working-directory: application
+        run: npm audit --audit-level=low
+      - name: Install trusted consumer dependencies
+        working-directory: application
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Probe consumer DOM-less contracts
+        id: review
+        shell: bash
+        run: |
+          set -euo pipefail
+          report_dir="$(mktemp -d "$RUNNER_TEMP/a2ui-domless.XXXXXX")"
+          report="$report_dir/domless-import.xml"
+          status=0
+          node a2ui-lab/src/domless-browser-import-preflight.mjs \
+            --project-root application --strict --junit > "$report" || status=$?
+          case "$status" in
+            0|1)
+              test -s "$report" || exit 2
+              printf 'report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+          exit "$status"
+      # Even reduced compatibility metadata should be shared intentionally.
+      - name: Upload reviewed JUnit metadata
+        if: ${{ always() && vars.A2UI_SHARE_DOMLESS_METADATA == 'true' && steps.review.outputs.report != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: a2ui-domless-import
+          path: ${{ steps.review.outputs.report }}
+          if-no-files-found: error
+          retention-days: 1
