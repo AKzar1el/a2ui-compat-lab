@@ -82,3 +82,37 @@ test('CLI rejects ambiguous, invalid, oversized evidence and invalid arguments w
     assert.equal(invoke(path).status, 2);
   });
 });
+
+test('rejects contradictory definitive runner telemetry in archived evidence', () => {
+  const clean = {exitCode: 0, signal: null, errorCode: null, npmErrorCode: null};
+  const success = {...match().rows[0], ...clean};
+  const conflict = {...match().rows[1], ...clean, exitCode: 1, npmErrorCode: 'ERESOLVE'};
+  assert.equal(reviewReleaseReport(report(success, conflict)).ok, true);
+  assert.equal(reviewReleaseReport(report({...conflict, npmErrorCode: null})).ok, true);
+  assert.equal(reviewReleaseReport(match()).ok, true); // classification-only legacy input
+
+  const invalid = [
+    {...success, exitCode: 1},
+    {...success, npmErrorCode: 'ENETUNREACH'},
+    {...success, signal: 'SIGTERM'},
+    {...success, errorCode: 'ETIMEDOUT'},
+    {...success, exitCode: null},
+    {...success, exitCode: '0'},
+    {...conflict, exitCode: 0},
+    {...conflict, npmErrorCode: 'E403'},
+    {...conflict, signal: 'SIGTERM'},
+    {...conflict, errorCode: 'ETIMEDOUT'},
+    {...conflict, exitCode: -1},
+    {...match().rows[0], exitCode: 0},
+  ];
+  for (const value of invalid) {
+    assert.throws(() => reviewReleaseReport(report(value)), /Inconsistent release report runner evidence/);
+  }
+  withInput(JSON.stringify(report({...success, npmErrorCode: 'PRIVATE_SENTINEL'})), path => {
+    const result = invoke(path, '--strict', '--review-rows');
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Inconsistent release report runner evidence/);
+    assert.doesNotMatch(result.stderr, /PRIVATE_SENTINEL|private-path/);
+  });
+});
