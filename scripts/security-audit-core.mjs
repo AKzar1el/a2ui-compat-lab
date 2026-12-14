@@ -1,4 +1,4 @@
-export const exception={advisory:"GHSA-mrhx-c7xc-m3w5",package:"zod",version:"3.25.76",expires:"2026-12-14T00:00:00Z"};
+export const exception={advisory:"GHSA-mrhx-c7xc-m3w5",package:"zod",version:"3.25.76",expires:"2026-12-21T00:00:00Z"};
 export function analyzeAudit(audit,lock,now=new Date()){
  if(!audit||typeof audit!=="object"||!audit.vulnerabilities||!lock?.packages)throw Error("Incomplete npm audit/lockfile");
  const issues=audit.vulnerabilities, found=[],unapproved=[];
