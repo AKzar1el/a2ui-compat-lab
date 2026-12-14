@@ -105,3 +105,39 @@ version labels, package paths, stacks, or consumer values. Even this
 reduced compatibility metadata should only be shared intentionally.
 This remains a Node browser-condition import check, not an actual React
 Native runtime test, renderer check or security qualification.
+
+
+
+## Review two saved import reports before migrating
+
+Capture the default **JSON** report from a trusted consumer installation
+before and after changing its SDK. Use the same Node runtime and resolver
+condition for both observations. Save only completed probes (non-strict
+exit 0, or strict exit 0/1); exit 2 is not compatibility evidence.
+For example, from a POSIX-compatible shell:
+
+```sh
+node src/domless-browser-import-preflight.mjs --project-root /path/to/old-install > before.json
+node src/domless-browser-import-preflight.mjs --project-root /path/to/new-install > after.json
+node src/domless-migration-review.mjs --before before.json --after after.json
+node src/domless-migration-review.mjs --before before.json --after after.json --strict
+```
+
+The offline reviewer identifies newly ready, lost, still-blocked and
+unchanged-ready required contracts, with fixed actions for missing exports,
+DOM-only imports and incomplete APIs. Changes to the two legacy imports
+remain informational; they do not gate the separate required API.
+A state change under an identical SDK version is flagged for evidence review,
+not attributed to an upgrade. Only the candidate's two required contracts
+determine strict exit 0/1; default review exits 0 for valid observations.
+Invalid, inconsistent, incomplete, mixed Lab/consumer or unexpected execution
+evidence exits 2 without a report. Both JSON inputs must be regular files of
+1 byte to 128 KiB, valid UTF-8 without duplicate object members.
+
+The reviewer does not load either SDK, modify reports, contact the registry
+or verify whether the two consumer installations share the same environment.
+It emits version labels and fixed contract states/actions, not input paths,
+stack traces or arbitrary metadata. Synthetic ready reports are test fixtures,
+not evidence that the upstream proposal has shipped. This is not a React
+Native runtime test, proof of an SDK-caused change or dependency-audit result.
+Review the security policy separately before running SDK imports.

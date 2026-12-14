@@ -136,10 +136,14 @@ function hasUnexpectedImportState(cases) {
 
 // JUnit contains only fixed contract names and observed states, never SDK
 // labels, stack traces or consumer paths. An execution error is not a test result.
-export function formatDomlessJunit(cases) {
+export function validateDomlessCases(cases) {
   if (!Array.isArray(cases) || cases.length !== ENTRIES.length ||
-      cases.some((item, index) => item?.name !== ENTRIES[index].name) ||
+      Array.from(cases).some((item, index) => item?.name !== ENTRIES[index].name) ||
       hasUnexpectedImportState(cases)) throw new Error('Invalid import evidence');
+}
+
+export function formatDomlessJunit(cases) {
+  validateDomlessCases(cases);
   const required = cases.slice(0, 2);
   const failures = required.filter(item => item.state !== 'loaded').length;
   return [
