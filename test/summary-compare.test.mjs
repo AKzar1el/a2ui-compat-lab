@@ -18,12 +18,22 @@ function run(cli, args) {
   return result;
 }
 
+// Replay the immutable public fixture once per test-file process, but parse a
+// fresh summary for each case so mutations cannot leak into other tests.
+let baselineSummaryJson;
+function fixtureSummary() {
+  if (baselineSummaryJson === undefined) {
+    const observed = run(replay, ['--input', sample, '--summary']);
+    assert.equal(observed.status, 0, observed.stderr);
+    baselineSummaryJson = observed.stdout;
+  }
+  return JSON.parse(baselineSummaryJson);
+}
+
 function withReports(check) {
   const dir = mkdtempSync(join(tmpdir(), 'a2ui-safe-diff-'));
   try {
-    const observed = run(replay, ['--input', sample, '--summary']);
-    assert.equal(observed.status, 0, observed.stderr);
-    const before = JSON.parse(observed.stdout);
+    const before = fixtureSummary();
     const beforePath = join(dir, 'before.json');
     const afterPath = join(dir, 'after.json');
     const compareReports = (after, extra = []) => {
@@ -36,6 +46,14 @@ function withReports(check) {
     rmSync(dir, {recursive: true, force: true});
   }
 }
+
+test('real SDK fixture summaries are independently mutable', () => {
+  const first = fixtureSummary();
+  first.steps[0].componentCount = 999;
+  const second = fixtureSummary();
+  assert.notEqual(second.steps[0].componentCount, 999);
+  assert.notStrictEqual(first.steps, second.steps);
+});
 
 test('saved SDK summaries refuse ambiguous or lossy JSON evidence', () => withReports(({dir, before, beforePath, afterPath}) => {
   const valid = JSON.stringify(before);
@@ -280,7 +298,7 @@ test('two private JSONL captures compare their observed structure without interm
   assert.equal(verified.verificationCoverageChanged, false);
 }));
 
-test('two-capture comparison detects real lifecycle drift and refuses untrusted inputs', () => withReports(({dir, beforePath}) => {
+test('two-capture comparison detects real lifecycle drift and refuses untrusted inputs', () => withReports(({dir, beforePath, before}) => {
   const messages = readFileSync(sample, 'utf8').trimEnd().split('\n').map(JSON.parse);
   messages.splice(4, 0, structuredClone(messages[3]));
   const candidate = join(dir, 'drifting-private.jsonl');
@@ -301,9 +319,7 @@ test('two-capture comparison detects real lifecycle drift and refuses untrusted 
   assert.equal(result.stdout, '');
   assert.doesNotMatch(result.stderr, /PRIVATE_PAIR_ERROR_SENTINEL|a2ui-safe-diff-/);
 
-  const baseline = run(replay, ['--input', sample, '--summary']);
-  assert.equal(baseline.status, 0, baseline.stderr);
-  writeFileSync(beforePath, baseline.stdout);
+  writeFileSync(beforePath, JSON.stringify(before));
   for (const args of [
     ['--before', beforePath, '--before-capture', sample, '--after-capture', sample],
     ['--before-capture', sample, '--after', beforePath, '--after-capture', sample],
@@ -430,10 +446,8 @@ test('private target parity matches identical capture and CopilotKit envelope ro
   assert.deepEqual(readdirSync(dir), ['PRIVATE_COPILOTKIT_TARGET.json']);
 }));
 
-test('private routing comparison rejects saved-summary use, duplicate flags and unkeyed child output', () => withReports(({beforePath, dir}) => {
-  const baseline = run(replay, ['--input', sample, '--summary']);
-  assert.equal(baseline.status, 0, baseline.stderr);
-  writeFileSync(beforePath, baseline.stdout);
+test('private routing comparison rejects saved-summary use, duplicate flags and unkeyed child output', () => withReports(({beforePath, dir, before}) => {
+  writeFileSync(beforePath, JSON.stringify(before));
   for (const args of [
     ['--before', beforePath, '--after-capture', sample, '--compare-surface-targets'],
     ['--before-capture', sample, '--after', beforePath, '--compare-surface-targets'],
